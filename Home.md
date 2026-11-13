@@ -8,3 +8,9 @@ OUTPUT POUR LES ESP32:
 @IPESP32: 172.18.32.101
 @IPESP32: 172.18.32.132
 @IPESP32: 172.18.32.124
+
+
+
+
+username: syrine
+password syrine123
