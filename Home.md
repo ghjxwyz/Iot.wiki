@@ -77,6 +77,7 @@ Un capteur au bout du doigt mesure la **fréquence cardiaque** et le **taux d'ox
 ## 4. Schémas électriques
 
 <!-- ⚠️ À FAIRE : glisser ici l'image cirkit-schema.png (schéma des 3 ESP32 fait avec Cirkit Designer) -->
+<img width="1320" height="710" alt="cirkit-schema" src="https://github.com/user-attachments/assets/a5751db9-e678-4345-98de-a1be19a54325" />
 
 📐 **Schéma interactif :** [projet Cirkit Designer](https://app.cirkitdesigner.com/project/f30833d9-0295-4662-968d-ebac9ac3a266) (le schéma est plus lisible en l'ouvrant sur le site).
 
