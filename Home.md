@@ -23,9 +23,7 @@ Un capteur au bout du doigt mesure la **fréquence cardiaque** et le **taux d'ox
 ---
 
 ## 1. Aperçu du projet
-<img width="2280" height="1365" alt="architecture" src="https://github.com/user-attachments/assets/5b484a32-379a-4904-b9f1-391865d18499" />
-
-<p align="center"><img width="900" alt="Architecture du système" src="https://github.com/user-attachments/assets/a59b6259-ccbc-4d1e-833b-c6cebd3747d5" /></p>
+<p align="center"><img width="900" alt="Architecture du système" src="https://github.com/user-attachments/assets/5b484a32-379a-4904-b9f1-391865d18499" /></p>
 
 ### Où tourne chaque élément ?
 
