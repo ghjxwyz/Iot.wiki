@@ -23,11 +23,8 @@ Un capteur au bout du doigt mesure la **fréquence cardiaque** et le **taux d'ox
 ---
 
 ## 1. Aperçu du projet
-<img width="528" height="313" alt="image" src="https://github.com/user-attachments/assets/a59b6259-ccbc-4d1e-833b-c6cebd3747d5" />
 
-<img width="1393" alt="Architecture du système" src="https://github.com/user-attachments/assets/b2029831-1d08-4059-ac5f-5acfa3448959" />
-
-> ⚠️ **À AMÉLIORER :** l'image d'architecture ci-dessus est très écrasée (1393 × 242 px), donc difficile à lire. La remplacer par une version plus haute.
+<p align="center"><img width="900" alt="Architecture du système" src="https://github.com/user-attachments/assets/a59b6259-ccbc-4d1e-833b-c6cebd3747d5" /></p>
 
 ### Où tourne chaque élément ?
 
@@ -77,8 +74,7 @@ Un capteur au bout du doigt mesure la **fréquence cardiaque** et le **taux d'ox
 
 ## 4. Schémas électriques
 
-<!-- ⚠️ À FAIRE : glisser ici l'image cirkit-schema.png (schéma des 3 ESP32 fait avec Cirkit Designer) -->
-<img width="1320" height="710" alt="cirkit-schema" src="https://github.com/user-attachments/assets/a5751db9-e678-4345-98de-a1be19a54325" />
+<img width="900" alt="Schéma électrique des 3 ESP32 (Cirkit Designer)" src="https://github.com/user-attachments/assets/a5751db9-e678-4345-98de-a1be19a54325" />
 
 📐 **Schéma interactif :** [projet Cirkit Designer](https://app.cirkitdesigner.com/project/f30833d9-0295-4662-968d-ebac9ac3a266) (le schéma est plus lisible en l'ouvrant sur le site).
 
@@ -154,7 +150,6 @@ Il s'abonne à `esp32/output` (`on`/`off` pilote la LED) et publie l'état du bo
 
 ## 7. Le flow Node-RED et le dashboard
 
-<!-- ⚠️ À FAIRE : glisser ici la capture du flow Node-RED -->
 > ⚠️ À FAIRE : capture d'écran du flow complet. Le JSON du flow est dans le fichier `Flux nodered` du dépôt.
 
 Logique de l'alarme (nœud `function`) :
@@ -177,7 +172,6 @@ Le dashboard (FlowFuse Dashboard 2.0) contient :
 - un **interrupteur** qui commande la LED à la main ;
 - l'**état de l'alarme** (OK / ALARME / acquittée).
 
-<!-- ⚠️ À FAIRE : glisser ici la capture du dashboard, de préférence avec l'alarme déclenchée -->
 > ⚠️ À FAIRE : capture d'écran du dashboard, de préférence avec l'alarme déclenchée.
 
 ---
