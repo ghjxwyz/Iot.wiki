@@ -23,20 +23,28 @@ Un capteur au bout du doigt mesure la **fréquence cardiaque** et le **taux d'ox
 ---
 
 ## 1. Aperçu du projet
-<p align="center"><img width="900" alt="Architecture du système" src="https://github.com/user-attachments/assets/5b484a32-379a-4904-b9f1-391865d18499" /></p>
+<img width="1393" height="242" alt="architecture1" src="https://github.com/user-attachments/assets/7d168db9-5c10-46d7-ad85-4eebf6fc93bc" />
+
+**Schéma interactif :** [Ouvrir l'architecture dans draw.io][drawio]
 
 ### Où tourne chaque élément ?
 
 | Élément | Matériel | Emplacement physique | Adresse |
 |---|---|---|---|
-| Broker MQTT | ⚠️ À VÉRIFIER : Mosquitto sur la Raspberry Pi 4, ou broker public `broker.emqx.io` (sur le cloud) ? Le flow Node-RED du dépôt utilise `broker.emqx.io` | ⚠️ À VÉRIFIER | ⚠️ À VÉRIFIER (`172.18.32.47` dans le code) |
-| Node-RED + dashboard | ⚠️ À VÉRIFIER : Raspberry Pi 4 ou PC ? | ⚠️ À VÉRIFIER | `http://172.18.32.47:1880` (à confirmer) |
-| Nœud Principal | ESP32 FireBeetle + capteur | Sur le doigt du patient | MAC `ec:62:60:5a:78:b4` (étiquette visible sur la photo) · IP ⚠️ À VÉRIFIER |
-| Nœud de pilotage | ESP32 FireBeetle + LED + bouton | ⚠️ À VÉRIFIER | MAC / IP ⚠️ À VÉRIFIER |
-| Nœud de diagnostic | ESP32 FireBeetle, branché en USB au PC | À côté du PC | MAC / IP ⚠️ À VÉRIFIER |
-| PC | — | — | Accès à la Raspberry par SSH/HTTP pour gérer Node-RED |
+| Broker MQTT (Mosquitto) | Raspberry Pi 4 | Sur le réseau local `iot` | `172.18.32.47`, port 1883 |
+| Node-RED + dashboard | Raspberry Pi 4 (même machine que le broker) | Sur le réseau local `iot` | `http://172.18.32.47:1880` |
+| Nœud Principal | ESP32 FireBeetle + capteur MAX30102 | Le capteur est posé sur le doigt du patient ; la carte est sur la grande breadboard | MAC `ec:62:60:5a:78:b4` |
+| Nœud de pilotage | ESP32 FireBeetle + LED + bouton | Sur une petite breadboard séparée, avec la LED rouge et le bouton | Adresse IP attribuée par le réseau `iot` |
+| Nœud de diagnostic | ESP32 FireBeetle, relié en I2C au Principal | Sur une petite breadboard, câble USB vers le PC pour le moniteur série | Pas d'adresse IP utile : il communique uniquement en I2C |
+| PC | Ordinateur portable | À côté du montage | Accès à la Raspberry par SSH et par navigateur (Node-RED) |
 
-> Adresses relevées avec `MACADD.ino` et `IPADD.ino` (⚠️ À VÉRIFIER : quelle adresse correspond à quelle carte) : MAC `24:dc:c3:14:36:a4`, `08:f9:e0:00:e2:60`, `ec:62:60:5a:78:b4` · IP `172.18.32.101`, `172.18.32.132`, `172.18.32.124`.
+Adresses relevées sur le réseau avec les sketchs `MACADD.ino` et `IPADD.ino` :
+
+| MAC | IP |
+|---|---|
+| `24:dc:c3:14:36:a4` | `172.18.32.101` |
+| `08:f9:e0:00:e2:60` | `172.18.32.132` |
+| `ec:62:60:5a:78:b4` | `172.18.32.124` |
 
 ### Déroulement d'une session
 1. Le Principal lit la fréquence cardiaque et la SpO2 toutes les 4 s et les publie en MQTT.
@@ -50,60 +58,57 @@ Un capteur au bout du doigt mesure la **fréquence cardiaque** et le **taux d'ox
 
 - Arduino IDE avec le support des cartes ESP32 : [Installer les cartes ESP32](https://randomnerdtutorials.com/installing-esp32-arduino-ide-2-0/)
 - Librairies Arduino : `PubSubClient` (Nick O'Leary), `DFRobot_BloodOxygen_S` (DFRobot), `Wire` (incluse avec l'ESP32)
-- Broker MQTT sur Raspberry Pi : [Installer Mosquitto](https://randomnerdtutorials.com/how-to-install-mosquitto-broker-on-raspberry-pi/) — ou le broker public [EMQX](https://www.emqx.com/en/mqtt/public-mqtt5-broker) (⚠️ À VÉRIFIER : lequel est utilisé)
+- Broker MQTT sur Raspberry Pi : [Installer Mosquitto](https://randomnerdtutorials.com/how-to-install-mosquitto-broker-on-raspberry-pi/)
 - Node-RED : [Installer Node-RED sur Raspberry Pi](https://nodered.org/docs/getting-started/raspberrypi)
 - Dashboard : palette **`@flowfuse/node-red-dashboard`** (FlowFuse Dashboard 2.0), à installer par Menu → *Gérer la palette* — [documentation](https://dashboard.flowfuse.com/getting-started.html)
 - Comprendre MQTT : [Random Nerd Tutorials, ESP32 MQTT](https://randomnerdtutorials.com/esp32-mqtt-publish-subscribe-arduino-ide/)
 
 ---
-
 ## 3. Composants nécessaires
 
 | Composant | Référence | Quantité | Rôle |
 |---|---|---|---|
-| Carte ESP32 | DFRobot FireBeetle ESP32 — ⚠️ À COMPLÉTER : référence exacte (ex. DFR0478 / DFR0654) | 3 | Principal, Pilotage, Diagnostic |
-| Capteur de santé | MAX30102 Heart Rate and Oximeter Sensor — DFRobot SEN0518 (⚠️ À VÉRIFIER : la librairie `DFRobot_BloodOxygen_S` du code correspond au SEN0344) | 1 | Fréquence cardiaque, SpO2 |
-| Raspberry Pi 4 | ⚠️ À COMPLÉTER : modèle (Go de RAM) | 1 | Broker MQTT et/ou Node-RED |
-| LED | ⚠️ À COMPLÉTER : couleur / diamètre (rouge sur la photo) | 1 | Voyant d'alarme |
-| Résistance | ⚠️ À COMPLÉTER : valeur (Ω) | 1 | Limite le courant de la LED |
-| Bouton poussoir | ⚠️ À COMPLÉTER : référence | 1 | Envoi de son état en MQTT |
-| Breadboards, fils, câbles USB | — | — | Montage |
-
+| Carte ESP32 | DFRobot FireBeetle ESP32 (DFR0478) | 3 | Nœud Principal, Nœud de pilotage, Nœud de diagnostic |
+| Capteur de santé | DFRobot Gravity SEN0518, capteur de fréquence cardiaque et d'oxymétrie (MAX30102), interface I2C | 1 | Mesure de la fréquence cardiaque et de la SpO2 || Ordinateur monocarte | Raspberry Pi 4 Model B | 1 | Broker MQTT (Mosquitto) et Node-RED |
+| LED | LED rouge | 1 | Voyant d'alarme |
+| Résistance | 220 Ω | 1 | Limite le courant de la LED |
+| Bouton poussoir | Bouton poussoir tactile | 1 | Envoi de son état (appuyé ou relâché) en MQTT |
+| Breadboards, fils de connexion, câbles USB | — | — | Montage et alimentation |
 ---
 
 ## 4. Schémas électriques
 
 <img width="900" alt="Schéma électrique des 3 ESP32 (Cirkit Designer)" src="https://github.com/user-attachments/assets/a5751db9-e678-4345-98de-a1be19a54325" />
 
-📐 **Schéma interactif :** [projet Cirkit Designer](https://app.cirkitdesigner.com/project/f30833d9-0295-4662-968d-ebac9ac3a266) (le schéma est plus lisible en l'ouvrant sur le site).
+Le schéma interactif est disponible sur [Cirkit Designer](https://app.cirkitdesigner.com/project/f30833d9-0295-4662-968d-ebac9ac3a266) : il est plus lisible en l'ouvrant sur le site.
 
-> ⚠️ Le schéma Cirkit utilise des ESP32 génériques (DevKitC), car le modèle FireBeetle n'existe pas dans Cirkit Designer.
+> Remarque : le schéma utilise des cartes ESP32 génériques (DevKitC) à la place des FireBeetle, car ce modèle n'existe pas dans Cirkit Designer. Les numéros de GPIO sont les mêmes.
 
 | Liaison | Broches |
 |---|---|
-| Capteur MAX30102 ↔ Principal (2e bus I2C) | SDA = GPIO 25, SCL = GPIO 26, alim 3V3 + GND |
-| Principal ↔ Diagnostic (I2C) | SDA = GPIO 21, SCL = GPIO 22, **GND commun obligatoire** |
-| Bouton (Pilotage) | GPIO 25, `INPUT_PULLUP`, l'autre patte au GND |
-| LED (Pilotage) | GPIO 26 → résistance → LED → GND |
+| Capteur SEN0518 ↔ Nœud Principal (2e bus I2C) | VCC → 3V3, GND → GND, D/T (SDA) → GPIO 25, C/R (SCL) → GPIO 26 |
+| Nœud Principal ↔ Nœud de diagnostic (I2C) | SDA = GPIO 21, SCL = GPIO 22, **GND commun obligatoire** |
+| Bouton (Nœud de pilotage) | GPIO 25, `INPUT_PULLUP`, l'autre patte au GND |
+| LED (Nœud de pilotage) | GPIO 26 → résistance 220 Ω → LED → GND |
 
-Adresses I2C : capteur `0x57`, Principal en esclave `0x55`.
+Adresses I2C : capteur `0x57`, Nœud Principal en esclave `0x55`.
 
-> ⚠️ À VÉRIFIER : le `slave.ino` actuellement sur GitHub initialise le capteur sur GPIO 21/22 (`Wire1.begin(21, 22)`), et non sur 25/26.
+Le Nœud Principal utilise **deux bus I2C distincts** : un bus maître sur GPIO 25/26 pour lire le capteur, et un bus esclave sur GPIO 21/22 pour répondre au Nœud de diagnostic.
 
----
+> Le SEN0518 possède un interrupteur **I2C / UART** sur la carte : il doit être placé sur **I2C**, sinon le capteur ne répond pas sur le bus.
 
 ## 5. Topics MQTT
 
 | Topic | Sens | Contenu |
 |---|---|---|
-| `esp32/heartrate` | Principal → Node-RED | BPM (entier) |
-| `esp32/spo2` | Principal → Node-RED | SpO2 en % |
-| `esp32/button1` | Pilotage → Node-RED | `down` ou `up` |
-| `esp32/output` | Node-RED → Pilotage | `on` ou `off` (LED) |
+| `esp32/max30102/bpm` | Nœud Principal → Node-RED | Fréquence cardiaque en BPM (entier) |
+| `esp32/max30102/spo2` | Nœud Principal → Node-RED | SpO2 en % |
+| `esp32/button1` | Nœud de pilotage → Node-RED | État du bouton : `down` (appuyé) ou `up` (relâché) |
+| `esp32/output` | Node-RED → Nœud de pilotage | `on` ou `off` : commande de la LED |
 
-> ⚠️ À VÉRIFIER : le code et le flow sur GitHub utilisent d'autres noms de topics. `slave.ino` publie sur `esp32/max30102/bpm` et `esp32/max30102/spo2`, et le flow Node-RED (`Flux nodered`) écoute `ghjxwyz/esp32/max30102/bpm`, `ghjxwyz/esp32/max30102/spo2`, `ghjxwyz/esp32/button1` et publie sur `ghjxwyz/esp32/output`. Le tableau doit correspondre au code final.
-
----
+Tous les nœuds se connectent au même broker MQTT (Mosquitto, Raspberry Pi, `172.18.32.47`, port 1883). Les messages sont envoyés en texte simple, un topic par valeur.
+>[!NOTE]
+> 📝 **Remarque pour ESTEBANNNNNNEEEE DON'T FORGET TO CHECK ITTTT PLZZZ :** ces noms de topics doivent être **identiques** dans le code des ESP32 et dans le flow Node-RED. Si un nom diffère (par exemple un préfixe en plus dans le flow), Node-RED ne reçoit rien et le dashboard reste vide. Avant de modifier un topic, mets-le à jour aux trois endroits : code, flow et ce tableau.
 
 ## 6. Le code des ESP32
 
@@ -174,40 +179,31 @@ Le dashboard (FlowFuse Dashboard 2.0) contient :
 > ⚠️ À FAIRE : capture d'écran du dashboard, de préférence avec l'alarme déclenchée.
 
 ---
-
 ## 8. Démonstration
 
-1. Poser le doigt sur le capteur : le graphique évolue.
-2. Dépasser le seuil : alarme sur le dashboard et LED allumée.
-3. Appuyer sur le bouton : l'alarme est acquittée (⚠️ À VÉRIFIER selon la logique finale du bouton).
-4. Couper le WiFi : le Diagnostic affiche `Perte du Wifi`.
-5. Débrancher le capteur : le Diagnostic affiche le message de débranchement.
-
-> ⚠️ À FAIRE : capture du moniteur série du Diagnostic, et si possible une courte vidéo ou un GIF de la démonstration.
-
+1. Poser le doigt sur le capteur : le graphique de la fréquence cardiaque et de la SpO2 évolue sur le dashboard.
+2. Dépasser le seuil : l'alarme s'affiche sur le dashboard et la LED du nœud de pilotage s'allume.
+3. Appuyer sur le bouton : la lampe s'éteint. Un nouvel appui la rallume.
+4. Couper le WiFi : le nœud de diagnostic affiche `Perte du Wifi`.
+5. Débrancher le capteur : le nœud de diagnostic affiche `Erreur de debranchement`.
 ---
 
-## 9. Intégration dans le projet global
 
-> ⚠️ À COMPLÉTER : dans quel projet global ce système s'intègre-t-il (Home Trainer ?) Ajouter **des photos de l'objet final avec l'emplacement de chaque élément** : où se place le capteur, où sont fixés les ESP32, où est visible la LED.
-
----
-
-## 10. Critique et perspectives
+## 9. Critique et perspectives
 
 - Le MAX30102 est sensible aux mouvements et à la pression du doigt : les mesures peuvent être bruitées ou invalides.
 - Le Principal n'envoie qu'un code d'erreur sur 1 octet. On pourrait envoyer un message plus riche (RSSI du WiFi, uptime).
 - Le seuil est fixé dans Node-RED. On pourrait le régler avec un slider sur le dashboard.
 - Pour la partie TinyML, l'analyse devra se faire **sur l'ESP32 Principal, et non dans Node-RED**. Aujourd'hui, Node-RED ne reçoit qu'une mesure toutes les 4 s : l'ESP32 devra donc acquérir et traiter le signal à une fréquence bien plus élevée.
 - Les mesures sont envoyées en texte, un topic par valeur. Une amélioration serait de les envoyer en **JSON** dans un seul message (par exemple `{"bpm": 78, "spo2": 97}`).
-- Si le broker est public (`broker.emqx.io`), n'importe qui peut lire nos mesures et commander la LED. En dehors d'un TP, il faudrait un broker privé avec identifiant et mot de passe (et TLS).
+- Si le broker est public (`broker.emqx.io`), n'importe qui peut lire nos mesures et commander la LED. En dehors d'un TP, il faudrait un broker privé avec identifiant et mot de passe.
 
 ---
 
-## 11. Références
+## 10. Références
 
 - [Random Nerd Tutorials : ESP32 MQTT](https://randomnerdtutorials.com/esp32-mqtt-publish-subscribe-arduino-ide/)
-- DFRobot : wiki du capteur MAX30102 — ⚠️ À COMPLÉTER : lien vers la page du produit utilisé
+- [DFRobot : wiki du capteur Gravity MAX30102 (SEN0518)](https://wiki.dfrobot.com/SKU_SEN0518_Gravity_MAX30102_Heart_Rate_and_Oximeter_Sensor)
 - [Documentation Node-RED](https://nodered.org/docs/)
 - [FlowFuse Dashboard 2.0](https://dashboard.flowfuse.com/)
 - [Documentation PubSubClient](https://pubsubclient.knolleary.net/)
@@ -215,7 +211,7 @@ Le dashboard (FlowFuse Dashboard 2.0) contient :
 
 ---
 
-## 12. Structure du dépôt GitHub
+## 11. Structure du dépôt GitHub
 
 > ⚠️ À FAIRE : le dépôt ne suit pas encore cette organisation. Aujourd'hui, tous les fichiers sont à la racine, et le README n'existe pas.
 
@@ -228,3 +224,4 @@ firmware/
 node-red/flows.json
 images/
 ```
+[drawio]:https://viewer.diagrams.net/?tags=%7B%7D&lightbox=1&highlight=0000ff&edit=_blank&layers=1&nav=1&title=architecture.drawio.png&dark=auto#R%3Cmxfile%20scale%3D%221%22%20border%3D%220%22%3E%3Cdiagram%20name%3D%22Page-1%22%20id%3D%22gnxjzYHBLIbORs9889Em%22%3E7Zxbc9soFIB%2FjWbah2R0t%2F3oSy6eSRqv3e52n3awhGVaWagIJU5%2F%2FQJCN1uS7daXtFUm05oDQgfOOR8nQKIYw9X6joBw%2BYhd6Cu66q4VY6ToumYaGvuPS14TSaenJwKPIFc2ygUz9B1KoSqlMXJhVGpIMfYpCstCBwcBdGhJBgjBL%2BVmC%2ByX3xoCD24JZg7wt6X%2FIJcuE2lX7%2BTye4i8Zfpmze4lNSuQNpYjiZbAxS8FkXGjGEOCMU0%2BrdZD6PPJS%2Bclee62pjZTjMCAVjzwKYLkaf6Fz4mu%2BmDO7CIaSe0gWQHkjgAFUtwZKLqt6AabeIN9VMW3%2FS3m6g1c3i4rKUa%2FVLvw8YuzBIS%2F6WGqWMMgfZ5%2FD%2FsTxRowaf7AEIQUxoRVPvY%2FG6qmMpVsn9fMCR%2BAbnu88O5%2BKrrg6szCJ%2F19qRPFYnqrV1e8SVE%2B1llBVddWp9w8aZv0zAqT6fjDcFNXKSxrezObGHzOPihDS%2BkZscsbEhQ4KAT%2BXio9%2FvXxI5PBKOQd3S4hmysCKFSEqqk4CrHeqPJ0Mq5WuHEaLF4jLOaw6OTvI4RPftObRuP%2B3T7TIPpzEfACHFHkVFtxhQMkzR0pQ0Pp9wiC27bcHNn44enj3jqEyMeUh3KlBg83o8yR5jimONjPlTbsNo8pe1Q71EZCVB7HFEThnNnhlQ8UsX%2FMSsUHBH%2BFIkwSRZIRfGBmvJrejH5kCGzwYczj9B0OeHGxeN8cJYkVtge06TD92f3mIEcgWs4xIG61UQLwjDwgHcON%2BcuGFWbJNRs2AIrhf4G8TUQFMUdm03PPkESIT0Ud2zS9qELeTydhaYbj0X%2Fo8fW22%2F821j890HXvk%2FPl%2B5WWYT7Dt1ynwDxdYNRtjku0R%2FQ1beQRHIfstYwaQZQ0HeA4cPnipjE5dBEds65l0cfOV%2BjeJQ%2BNuL6igwlwXRR4vFEyF%2FwtbAYoXBdeLPW9g3gFqfBQINdQLxPlywz7IMeWFgsLT%2BNCVLkIpPO7jf7isjWWk87G2%2BfLS7FuACI4y2duSVe%2BnJWXJcPQLAQOr3ph6QqTRZSHWLqy63wxQ74%2FxD4m4nljIb6yloUalgRY7AN7Age0Tn4LVsjnqc8UOjFztWcoK2Smo5m86zQz0LJCoT9VfGU1T4tFBOlnVmduyP4tyQZ%2BTKTxZSM2ckS5LnZm%2FMKc%2FQ38GP64ZRrjQN%2BOg6K%2F18dOKQhaU1abUsRUOm6NL%2FaJWjgmYn6WlLJkmY2Ekc3iAGb%2F8AbRtYex50MQoujawStR4USi6e0iGS0ff3G8ezNjWUiKuzJZfskTaM2SiajsxZAYfE3TaFOm8CdBT3NGV0camWu1rDkma%2FYwRSNajBYtfzJa7D3QoptltugnZUtlap8unjsS%2BjryiIS75c4xufPTZmqkktlS6U%2Bm0h4JT1ctU8nonjvh2d67yVL8mh2bOjyJ3aKWTyfPi37QYo2kslpStaQ6iFSabV0EVYUt3sztqzZ2a398E1uZLabOg6mDrNVIKLslVEuoRkJpuqWVkyn1lIQqnmtkvl19mlGbMfHjkhZFR0XRoWZphE6nhU4LnWboqJpdzovMk%2BZFhWsNVVSByVFYdiYrN6tTElZjBrpeVsSELrGHA%2BDf5NIB4aeM0JXuwWb1WRSEYSkgtM%2Bv2DBBgAPeHAZuKpnzQ8hEJN2ty0pf4lWYvhEQJ5VIf9SrXD1zwUI0FZ04c6gBcL56QuHC04742hUQVREE10h4uiY%2Fcw9Xry0xJGbVz3IaRCGv245pNk0epBNIEPMGSDgDkkNYcwfQNi3eCKzuNrC4dQsefwDB0jisa6dvke638CTzV%2FakEwM0eXeDTxjVVCXQB1R0VHDEKkKKR5nJQfHGQYgRU3oLoFn%2FP8nUA%2B5l1TFXcDajrtiob5l75EgxuueD7qEu0Qjl3jmhbLRQfnuudmkqm6elsux5wgV5amz2NjJja%2BMq8472XX2D%2BIkCx%2Bf%2Fzjuy%2B1E%2FOf9osX%2FkWLT1hlg0eydKthtdofm2p6q0uP%2B1cH90F7s074vHeZfjvTwh2pf3uto9E%2FBrLvTXYp4fGbXJ%2FZFDUC1nXJ1iCGrlEDS0k2b3Jfs3s73iKv%2Fp2G63bH%2BDjnVptl8kl%2B91yqy2S7n57ualleB8ZK%2F6Pac6yjOu59vmySWBlvJn3Oy09cNj8QDI17pCM%2FD1cwLfbIH%2F9nzs0rwvXnw5H%2B8b92J2NzfPxPu9aJ5cs%2FidYF7zY2yvwfWPvEG%2BDzsrfimnZedbMOlO5hTvvVwsx%2ByVtgN2Nte6vSNDh4nyv8uR9JD%2FdRPj5n8%3D%3C%2Fdiagram%3E%3C%2Fmxfile%3E
