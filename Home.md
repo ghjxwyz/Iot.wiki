@@ -6,7 +6,11 @@ Un capteur au bout du doigt mesure la **fréquence cardiaque** et le **taux d'ox
 
 > Avertissement : projet pédagogique. Les mesures ne remplacent pas un appareil médical certifié.
 
+> 🧠 **Partie 2 (TinyML) :** les deux modèles embarqués (activité et pouls) sont décrits à partir de la [section 12](#12-thème-et-cas-dusage).
+
 ## Sommaire
+
+**Partie 1 : infrastructure**
 1. [Aperçu du projet](#1-aperçu-du-projet)
 2. [Prérequis](#2-prérequis)
 3. [Composants nécessaires](#3-composants-nécessaires)
@@ -18,6 +22,19 @@ Un capteur au bout du doigt mesure la **fréquence cardiaque** et le **taux d'ox
 9. [Critique et perspectives](#9-critique-et-perspectives)
 10. [Références](#10-références)
 11. [Structure du dépôt GitHub](#11-structure-du-dépôt-github)
+
+**Partie 2 : TinyML**
+12. [Thème et cas d'usage](#12-thème-et-cas-dusage)
+13. [Architecture mise à jour](#13-architecture-mise-à-jour)
+14. [Origine des données](#14-origine-des-données)
+15. [Modèle « activité » (accéléromètre)](#15-modèle--activité--accéléromètre)
+16. [Modèle « pouls » (MAX30102)](#16-modèle--pouls--max30102)
+17. [Déploiement sur les ESP32](#17-déploiement-sur-les-esp32)
+18. [Intégration : MQTT, Node-RED et alarme](#18-intégration--mqtt-node-red-et-alarme)
+19. [Difficultés rencontrées et solutions](#19-difficultés-rencontrées-et-solutions)
+20. [Limites du système](#20-limites-du-système)
+21. [Refaire notre travail : résumé des étapes](#21-refaire-notre-travail--résumé-des-étapes)
+22. [Références](#22-références)
 
 ---
 
@@ -260,7 +277,7 @@ Journal des mesures :
 ## 9. Critique et perspectives
 
 - Le MAX30102 est sensible aux mouvements et à la pression du doigt : les mesures peuvent être bruitées ou invalides.
-- Pour la partie TinyML, l'analyse devra se faire **sur l'ESP32 Principal, et non dans Node-RED**. Aujourd'hui, Node-RED ne reçoit qu'une mesure toutes les 4 s : l'ESP32 devra donc acquérir et traiter le signal à une fréquence bien plus élevée.
+- Pour la partie TinyML, l'analyse devra se faire **sur l'ESP32 Principal, et non dans Node-RED**. Aujourd'hui, Node-RED ne reçoit qu'une mesure toutes les 4 s : l'ESP32 devra donc acquérir et traiter le signal à une fréquence bien plus élevée. *(Mise à jour : en partie 2, chaque capteur a finalement son propre ESP32 et son propre modèle, voir la [section 13](#13-architecture-mise-à-jour).)*
 - Le broker n'a ni identifiant ni mot de passe : n'importe qui sur le réseau `iot` peut lire nos mesures et commander la LED. En dehors d'un TP, il faudrait le sécuriser.
 - Node-RED tourne sur le PC : si on l'éteint, plus de dashboard. On pourrait le mettre sur la Raspberry comme prévu au départ.
 
@@ -293,3 +310,386 @@ images/
 Les autres fichiers à la racine (`master.ino`, `slave.ino`, `Flux nodered`…) sont nos essais des premières séances, on les a gardés.
 
 [drawio]: https://viewer.diagrams.net/?tags=%7B%7D&lightbox=1&highlight=0000ff&edit=_blank&layers=1&nav=1&title=schema.drawio&dark=auto#R%3Cmxfile%3E%3Cdiagram%20name%3D%22Page-1%22%20id%3D%2289aqC6oDYvZXHwzcKkfq%22%3E7Zxbc5s4FIB%2FjWe6D%2FEgrvaj7Vxn2sQbp9vuo2xkTIsRK6B299evJAQGDDJusZ1syGQSc3TQ9eg7R0K4p03W2zsCg9UnbCOvpyr2tqdd91QVKJpC%2FzHJz0RiWELgENcWSjvBzP0XpXcKaezaKCwoRhh7kRsUhQvs%2B2gRFWSQELwpqi2xVyw1gA7aE8wW0NuXfnHtaJVIB6q1k98j11mlJQNzmKSsYaosWhKuoI03OZF209MmBOMo%2BbTeTpDHOi%2Ftl%2BS%2B25rUrGIE%2BVHFDZ9DRJ7m31ifqIoH53RcuJKoHSJr6NrXMIJCbI17qtlTNdrxGv2o8F%2Fzn5hVb2wzveyqp40KqUsPbxYrSFhJH597xsRP72e%2Fk9G0Z4ypdHfDBAYRiglN%2FDT6qilAoVUyPZYyJ6wBqumwiw%2F3zzwLVp1Z8KT%2BUcikZ9B6K1dXTCUvf1DphaJsDauonugmOdOL6fPD46RcsZvZVGPd89ibGL2hFttMkbj%2Bwg2gt1d6qaFJjlVV%2BvTnywuT8X5DYcDKuF3DrWj67TxY91itK%2FqgQjsMsCpt2vP0odywZxgGc0TIT1ZPl%2F7RK0sbE%2Fwd8XERNeZ9%2F0hn9dXzzXXlLcBS%2B2DQ19S%2Bbv16D2WDZmT9tKClsu4ihJmKrL3XD6O7JiPJ87Nd6Pg4jNzFodrybKsq%2B3k2zmq5xr4rbDnsTbTeaEhcJDe8PatjkgMd9%2FDx6aVxEwPXwxHjWuWk%2BsgGUozsHMcR9pvNq0ojnscRzQAcNsdie5iocRm0jkHM2PIB%2B%2BxyufxD3sFJZzUr8f7lZZqUCAYDRW5mo9l9eQyuYbiaY0js6r724Q%2FXgcI%2B7JiP%2Fn5vlwebT5F%2BuaYzWjpLp7krvNaluvav0mbuhBMJ06nHXLpOmep%2BzLyM7L4fiIQuG4k6dwDUfBV2%2BViJ%2B8k8mPMlcI3HTTgbmO4MBEHsb75cgcwzZh5PuHY4T32ysu%2F6hDcMo5%2BpkkNwHNBiIwL9MFEd49i3WTwAGFhtN3qgWYtLDy%2B%2BI%2Fsuuema1ZdnMIW27foOU0r6gpVCeyBC21zBor53CK9RxBkLRdjhZKKdZ2Y0T9qWXuZ8tdR3V%2FrNtH%2F3vWXe0z%2BITqftHTGPnE8bwxDNdj23itae6JXNisJtFsAFS9rQCI%2FKwog5iTQYUpn%2Fdz1vgj1M%2BP3akv9kmrkUGjcZ9AO9A%2FtRnfwWrl2PRYvPaBFTU%2FuBRIIIDoHOsk6DKZBd5PJT%2BE%2BW8rRchij6StP0kuzvgmzsxUQMvlCiLXcjVhczG%2Fxcn%2F0FvRj9%2BshI54G6Pw%2Fy9l4%2FdwqToBvK6qHkcyptN2D4T6qFY8L7ZxVFdH1BW0LJZjDi0j9MIew7GDsegoEb9hd4zRMWIVe9XSatZe3Pt7cxM1a5dcRArC82uzUHMETsLnJJV1bpwipd9JyEPPLAuA40It7rUNMmahoMhZQsWkeW90wWswFZVL2AFvOkaKlcmqau8%2BCCNFUsLEPreMSj445GbdLoVKMnRZjeIew9Iwwog4MMA7qpFiCmK%2BeOj8rbTXVUSvaZOiydOkiqHA8pZ4yOM%2B%2BZMw1CJQuAAmWActJYaTqppci0W2i1zJC0R6WIMDtEnHB4XhcPdONw2AGM4toJgLPvy5SfAWXbkFVPfmpxwh%2BidEQ5T1Ry1GhJeWR1PHrPIUuDfWMwGA4KiNJOujLKPyHNbLv6uWjtAok9eO1Q1CqKjh0WKXQGHXQ66BwHHWBYp6RO7hBYFVVQ8hQ8O90hHlSlJKzGDLKd7BKTaIUd7EPvZicdE3bAANnCPGiv%2FuAXfGAjSKIRO5BIBT72mTry7VQyZ%2BcPEpEwtwG9%2Bhavg7RESBapRNijWmXqmQnmZlPeiDODGsPFd4dXOHf3gv8cmhBVMwhtXW7pQHxmFq70Dd4kOqpfRTfwi13a%2Fpym3eSgaIqIS60BEcaA5PyFfgBo5RGXAmu4Dyw2ujmLP4Jg6Tys01P3SPe%2FsCT9LVvSiQGalC2xCa2aqgR5MOIZ5QyxipD8VjrkMH%2FYKMAurfQeQLP8f5OpjU%2BxpvFE3dnVOiJzCmdM5g%2FrOiK3PI%2B0gWQiaVa7TG7XYuTnBpVzIl3rkP4KTfHSUNdPC3WR85QJdpG1MSxuOIpg%2FLZG3UqD9WbqoHzM7JC%2BNjiqOkDX1d%2FTL7z0Qj8k%2Fde%2B9zv4hkIzr5Y87O3cWsssMYGEJfrwREsNqSnI3VXFOffOXb1qd9W6iV3aXeVPN5zNXelDs7gPpKhS4O%2Fpa%2FqZgH%2F4La864jPG77aWun2l9ucin2612wGgXdw3NAQ579Vz8t7oeP8KbezSvM8fVXnTe07pS6e1ETc7u9DtI7U8O5Ti4t3Kzw5QnB3aGbaRCkYgZ2%2FFGy%2BnY6%2FVsff1Wdel0XuRnSFgaqX3eOSh9p6%2BVdA%2FYajd%2BLX%2FOuJTxu8C7uTkWkf8Mz6BM9Xj5%2BTRxK81CDn9K14WOh399Y7%2Br8%2FSLk3%2F%2FJnM89F%2FYBVP3AwLGyeH9Qfn2mgpfQVLE8YnJwI7xLc88axz7qJXDbuc5BWvY3Ukf9Ukb92gLo3y%2FEnXywXyAJjHRfKqcq7HpHvfUlW7SXO%2Bkz42DFdZCruYwohals8NTlWSo8RbdiJa6ByYrELy5nFvyGanqVfOThnRq8dezvSK9%2BdOx3SzXaa%2FHbs6c%2Fz%2BC3Z1abBfZoemfJql9HSzwQ3KsGWwU9HuO2mTHHbf7Kvd%2FAc%3D%3C%2Fdiagram%3E%3C%2Fmxfile%3E
+
+---
+
+# 🧠 Partie 2 : TinyML — coach de réadaptation cardiaque
+
+> Cette partie décrit, de A à Z, comment nous avons entraîné et embarqué **deux modèles TinyML** sur nos ESP32. La partie 1 (sections 1 à 11) reste inchangée.
+>
+> ⚠️ Les passages marqués **À COMPLÉTER** ou **📸 À AJOUTER** attendent une valeur ou une capture que nous n'avons pas encore relevée.
+
+## 12. Thème et cas d'usage
+
+**Thème choisi : « Rééducation et activité physique ».**
+
+**Cas d'usage :** suivre un patient **insuffisant cardiaque en réadaptation**. Le système reconnaît ce que fait le patient et à quel niveau d'effort travaille son cœur, et il prévient si l'effort devient trop intense.
+
+| Modèle | Capteur | Question posée | Classes |
+|---|---|---|---|
+| **Activité** | Accéléromètre MPU6050 au poignet | Que fait la personne ? | `repos` (normal), `marche`, `effort_intense` (**critique**) |
+| **Pouls** | MAX30102 (DFRobot SEN0518) au doigt | Quel est le niveau d'effort du cœur ? | `repos` (normal), `effort_modere`, `effort_intense` (**critique**) |
+
+Les deux modèles n'utilisent pas les mêmes noms de classes, car ils ne répondent pas à la même question : l'un décrit un **mouvement**, l'autre un **niveau d'effort cardiaque**. Node-RED croise ensuite les deux (voir la [section 18](#18-intégration--mqtt-node-red-et-alarme)).
+
+> Avertissement : projet pédagogique. Les données viennent de personnes en bonne santé, pas de patients cardiaques. Le système ne remplace pas un avis médical.
+
+---
+
+## 13. Architecture mise à jour
+
+Après discussion avec l'enseignant, nous avons donné **un ESP32 à chaque capteur**. Chacun fait tourner son propre modèle, et un **Master** (l'ancien Nœud de diagnostic) les interroge en I2C, comme dans la partie 1.
+
+```
+ESP32 « accéléro »  (esclave I2C 0x56) : MPU6050 → modèle ACTIVITÉ ─┐
+                                                                    ├─ I2C (SDA 21, SCL 22) ─ ESP32 MASTER ─ Wi-Fi ─ MQTT ─ Node-RED (onglet TinyML)
+ESP32 « MAX30102 »  (esclave I2C 0x55) : MAX30102 → modèle POULS   ─┘                                       ↑↓
+                                                                                         ESP32 PILOTAGE (LED + bouton, MQTT direct, inchangé)
+```
+
+| Carte | Rôle | Bus du capteur | Liaison avec le Master |
+|---|---|---|---|
+| Esclave accéléro (nouvelle carte) | MPU6050 + inférence « activité » | 2e bus I2C : SDA GPIO 25, SCL GPIO 26 (MPU6050 en 0x68) | Esclave I2C **0x56** sur GPIO 21/22 |
+| Esclave MAX30102 (l'ancien Nœud principal) | MAX30102 + inférence « pouls » | 2e bus I2C : SDA GPIO 25, SCL GPIO 26 (capteur en 0x57) | Esclave I2C **0x55** sur GPIO 21/22 |
+| Master (l'ancien Nœud de diagnostic) | Lit les deux esclaves, publie en MQTT, garde l'affichage de diagnostic | — | Maître I2C sur GPIO 21/22 |
+| Pilotage | LED + bouton | — | MQTT direct, comme en partie 1 |
+
+- **Masse commune obligatoire** entre toutes les cartes reliées en I2C.
+- Chaque esclave fait son inférence **dans sa boucle principale** et garde le dernier résultat en mémoire. Quand le Master l'interroge, il renvoie simplement ce résultat : la réponse I2C n'attend jamais un calcul.
+
+**Nouveaux topics MQTT prévus** (publiés par le Master) :
+
+| Topic | Exemple de message |
+|---|---|
+| `tinyml/activite` | `{"classe":"marche","confiance":0.94,"temps_ms":6}` |
+| `tinyml/pouls` | `{"classe":"repos","confiance":0.99,"bpm":96,"spo2":98}` |
+
+Les topics de la partie 1 (`principal/capteur`, `principal/statut`, `esp32/button1`, `esp32/alarme`, `esp32/output`) gardent le même format, pour que l'onglet Node-RED de la partie 1 continue de marcher sans modification.
+
+📸 **À AJOUTER :** le schéma d'architecture mis à jour (image), avec le bloc TinyML et les nouveaux topics.
+
+---
+
+## 14. Origine des données
+
+### 14.1 Dataset open source : PAMAP2
+
+- **Nom :** PAMAP2 Physical Activity Monitoring.
+- **Lien :** https://doi.org/10.24432/C5NW2H (UCI Machine Learning Repository).
+- **Auteur :** Reiss, A. (2012).
+- **Licence :** **À COMPLÉTER** (relever la licence affichée sur la page UCI).
+- **Contenu :** 9 sujets, 18 activités, 3 centrales inertielles (poignet dominant, poitrine, cheville) à 100 Hz, et un cardiofréquencemètre (ceinture) à environ 9 Hz.
+- **Pourquoi lui :** il a un accéléromètre **au poignet** (comme notre MPU6050) **et** un pouls (comme notre MAX30102), sur les mêmes activités. Le même dataset sert donc aux deux modèles.
+
+**Activités retenues :**
+
+| Notre classe | Activités PAMAP2 (activityID) |
+|---|---|
+| `repos` | allongé (1), assis (2), debout (3) |
+| `marche` / `effort_modere` | marche (4) |
+| `effort_intense` | course (5), corde à sauter (24) |
+
+### 14.2 Nos propres enregistrements (accéléromètre)
+
+- **Capteur :** MPU6050 branché sur l'ESP32 accéléro, porté au poignet comme une montre, **toujours dans le même sens**.
+- **Programme de collecte :** `collecte_mpu6050.ino` lit l'accélération en m/s² (plage ±8 g) à **62,5 Hz** et l'envoie sur le port série au format `accX,accY,accZ`.
+- **Envoi vers Edge Impulse :** outil `edge-impulse-data-forwarder` (axes `accX,accY,accZ`, appareil `noeud_principal`).
+- **Protocole :** enregistrements de 10 s. `repos` : assise ou debout, bras immobile. `marche` : marche normale, bras qui se balance. `effort_intense` : course sur place.
+- **Quantité :** 10 enregistrements par classe pour l'entraînement, et 3 par classe placés dans le jeu de test.
+- **Qui :** **À COMPLÉTER** (prénom de la personne qui a enregistré, et date).
+
+> Au repos, notre capteur donne environ accX = 10,4, accY = 0, accZ = 0,8 m/s² : la gravité est sur l'axe X. Dans PAMAP2, au repos, elle est répartie autrement (moyennes accX = −1,6, accY = 3,5, accZ = 5,1 m/s²), car le capteur n'est pas orienté de la même façon. Voir le filtre passe-haut en section 15.2.
+
+### 14.3 Préparation des données PAMAP2
+
+Le script Python `convert_pamap2.py` (accéléromètre) :
+1. lit les fichiers `subject101.dat` à `subject109.dat` du dossier `Protocol` ;
+2. garde le temps, l'activité et l'**accéléromètre du poignet** (en m/s², comme notre code) ;
+3. regroupe les activités dans nos 3 classes et ignore les autres ;
+4. **rééchantillonne de 100 Hz à 62,5 Hz** (une mesure toutes les 16 ms, comme notre ESP32) ;
+5. découpe en morceaux de **10 s** ;
+6. garde **80 morceaux par classe** pour équilibrer les classes ;
+7. écrit des CSV `timestamp,accX,accY,accZ` nommés `<classe>.<sujet>.<n>.csv` (Edge Impulse lit la classe dans le nom du fichier).
+
+**Résultat :**
+
+| Classe | Morceaux de 10 s disponibles | Gardés |
+|---|---|---|
+| `repos` | 557 | 80 |
+| `marche` | 235 | 80 |
+| `effort_intense` | 141 | 80 |
+
+**Pouls moyen par classe dans PAMAP2** (calculé par le script, moyenne des sujets) :
+
+| Classe | Pouls moyen | Écart-type | Min | Max |
+|---|---|---|---|---|
+| `repos` | 81,3 bpm | 9,1 | 66,3 | 103,4 |
+| `marche` | 112,8 bpm | 9,7 | 97,1 | 123,0 |
+| `effort_intense` | 152,9 bpm | 17,6 | 113,5 | 174,4 |
+
+Ce tableau montre que le pouls monte nettement du repos à l'effort. Il sert aussi à justifier les seuils de nos règles dans Node-RED.
+
+Le script `convert_pamap2_pouls.py` (pouls) fait la même chose avec la colonne de fréquence cardiaque : il la ramène à **1 valeur toutes les 4 s** (le rythme de notre capteur) et met **2 sujets entiers (107 et 108) de côté pour le test**. Ce sont des personnes que le modèle n'a jamais vues.
+
+**Import dans Edge Impulse :** *Data acquisition → Upload data*, label « Infer from filename », séparation automatique 80/20 (accéléromètre) ou catégories Training/Testing choisies à la main (pouls).
+
+📸 **À AJOUTER :** capture de *Data acquisition* (quantité de données par classe, répartition train/test).
+
+---
+
+## 15. Modèle « activité » (accéléromètre)
+
+Projet Edge Impulse : **Rehab_Cardio**. Cible d'estimation : **Espressif ESP-EYE (ESP32 240 MHz)**, moteur **EON Compiler**.
+
+### 15.1 La chaîne (impulse)
+
+| Bloc | Réglage |
+|---|---|
+| Time series data | Fenêtre **2000 ms**, pas **200 ms**, **62,5 Hz**, zero-pad coché, axes `accX, accY, accZ` |
+| Traitement | **Spectral Analysis** (modèle A) ou **Raw data** (modèle B) |
+| Apprentissage | **Classification** (3 classes) + **Anomaly Detection (GMM)** |
+
+Une fenêtre de 2 s contient 125 mesures × 3 axes = **375 valeurs**.
+
+📸 **À AJOUTER :** capture de *Create impulse*.
+
+### 15.2 Traitement du signal (Spectral Analysis)
+
+- Scale axes 1, analyse **FFT**, longueur de FFT **16**, log du spectre et chevauchement des fenêtres FFT activés.
+- **Filtre passe-haut à 1 Hz** : il enlève la gravité, donc l'effet de l'orientation du capteur, qui n'est pas la même entre PAMAP2 et notre ESP32. Au TP2, il n'y avait pas de filtre ; ici, il était nécessaire. **À VÉRIFIER** dans le projet que ce réglage est bien celui enregistré.
+- Le bloc transforme les 375 valeurs en **39 caractéristiques** (énergie par bande de fréquence, pics, etc.).
+
+**Feature explorer** (6 510 fenêtres d'entraînement, avec PAMAP2 seul) :
+- `effort_intense` forme un groupe **bien séparé** des deux autres. C'est la classe critique, donc c'est rassurant.
+- `repos` et `marche` **se chevauchent** en partie : au poignet, un bras qui bouge peu pendant la marche ressemble à un bras qui bouge un peu au repos.
+- Un petit groupe de fenêtres `repos` est isolé : probablement un sujet dont le capteur avait une autre orientation.
+
+📸 **À AJOUTER :** capture du *Feature explorer*.
+
+### 15.3 Les deux modèles comparés
+
+| | **Modèle A : réseau dense** | **Modèle B : CNN 1D** |
+|---|---|---|
+| Entrée | 39 caractéristiques spectrales | 375 valeurs brutes |
+| Architecture | Dense 20 → Dense 10 → sortie | Couches de convolution 1D + pooling + Dropout, puis Flatten → sortie |
+| Entraînement | 300 cycles, taux d'apprentissage 0,0005, validation 20 % | Taux d'apprentissage 0,0005, validation 20 % |
+
+**Résultats en validation (int8), avec PAMAP2 seul :**
+
+| | Modèle A (dense) | Modèle B (CNN 1D) |
+|---|---|---|
+| Précision | **97,4 %** | 96,0 % |
+| `effort_intense` bien reconnu | 98,0 % | 96,5 % |
+| `marche` bien reconnu | 98,6 % | 97,8 % |
+| `repos` bien reconnu | 95,7 % | 93,8 % |
+| `effort_intense` pris pour `repos` (**alarme manquée**) | 1,6 % | 1,3 % |
+| `repos` pris pour `effort_intense` (**fausse alarme**) | 2,3 % | **0 %** |
+| Temps d'inférence estimé | ~1 ms | **À COMPLÉTER** |
+| RAM | 1,3 Ko | **À COMPLÉTER** |
+| Flash | 14,6 Ko | **À COMPLÉTER** |
+
+**Comparaison int8 / float32 :** **À COMPLÉTER** (menu *Model version* de chaque classifieur : précision, temps, RAM, Flash).
+
+**Analyse :**
+- Le dense est un peu plus précis et beaucoup plus léger.
+- Le CNN ne donne **aucune fausse alarme** en validation, mais confond plus souvent `repos` et `marche`, ce qui est sans gravité ici (pas d'alarme).
+- Le CNN reçoit le signal brut, donc la gravité et l'orientation du capteur peuvent l'influencer. Le dense, lui, profite du filtre passe-haut.
+- ⚠️ La validation tire des fenêtres au hasard parmi des fenêtres qui se chevauchent (pas de 200 ms) : ces chiffres sont **optimistes**. Le jeu de test, plus bas, est plus honnête.
+
+📸 **À AJOUTER :** captures des deux classifieurs (précision, matrice de confusion, performances sur la carte).
+
+### 15.4 Test sur des données jamais vues
+
+**Avant l'ajout de nos enregistrements (test PAMAP2) :**
+
+| Classe | Bien reconnu | Erreur principale |
+|---|---|---|
+| `effort_intense` | 78,7 % | **21,3 % pris pour `repos`** |
+| `marche` | 86 à 88 % | |
+| `repos` | 94 à 96 % | |
+
+Une alarme manquée sur cinq : c'est bien pire que la validation. Hypothèses : `effort_intense` regroupe deux mouvements assez différents (course et corde à sauter), et les sujets ne courent pas tous au même rythme.
+
+**Après ré-entraînement avec nos 30 enregistrements ESP32 :**
+
+- CNN en validation : **95,6 %**, `effort_intense` reconnu à **99,2 %** (0,8 % d'erreurs), `marche` 95,6 %, `repos` 92,2 %, F1 pondéré 0,96.
+- **Sur nos 9 enregistrements ESP32 de test :** `effort_intense` 3 sur 3 bien reconnus ; `marche` 2 bien reconnus et 1 à 23 % ; `repos` bien reconnu. **C'est la preuve que le modèle marche avec notre vrai capteur.**
+- Sur les fenêtres PAMAP2 de test, `effort_intense` reste à 79 % : ce point faible vient du dataset, pas de notre capteur.
+- Les deux modèles ont un F1 pondéré très proche au test (0,93 pour le dense, 0,92 pour le CNN).
+
+📸 **À AJOUTER :** capture de *Model testing* (matrice et liste de nos enregistrements ESP32).
+
+### 15.5 Détection d'anomalie (GMM)
+
+- Edge Impulse propose aujourd'hui un **GMM** (Gaussian Mixture Model), équivalent moderne du K-Means du TP2. Il répond à la question « ce mouvement ressemble-t-il à ce que je connais ? ».
+- **Observation :** avec ses réglages par défaut, il est **trop strict**. Au test, presque toutes les fenêtres étaient marquées comme anomalies, et sur la carte le score vaut environ 9 au repos.
+- **Décision :** le score est calculé et affiché, mais **il ne déclenche pas d'alarme**. Il faudrait régler son seuil sur nos propres gestes.
+
+### 15.6 Modèle retenu
+
+**Le modèle A (dense) est déployé** : résultats de test équivalents au CNN, beaucoup plus léger, et indépendant de l'orientation grâce au filtre passe-haut. Le CNN a été comparé puis retiré de l'impulse exportée (voir la [section 19](#19-difficultés-rencontrées-et-solutions)).
+
+---
+
+## 16. Modèle « pouls » (MAX30102)
+
+Projet Edge Impulse : **Rehab_Pouls**.
+
+**Pourquoi un modèle sur une série de BPM ?** Notre module DFRobot SEN0518 calcule lui-même le pouls et la SpO2 et ne donne **pas le signal PPG brut** : nous recevons seulement **un BPM toutes les 4 s environ**. Le modèle travaille donc sur une **fenêtre de 60 s (15 valeurs)** et reconnaît le niveau d'effort à partir de l'évolution du pouls.
+
+| Bloc | Réglage |
+|---|---|
+| Time series data | Fenêtre **60 000 ms**, pas **8 000 ms**, **0,25 Hz**, zero-pad coché, axe `bpm` |
+| Traitement | **Flatten** : moyenne, minimum, maximum, RMS, écart-type (plus adapté qu'une FFT à un signal de 15 points) |
+| Apprentissage | **Classification** dense 20 → 10, 300 cycles, taux 0,0005, validation 20 % |
+
+**Test sur 2 personnes jamais vues (sujets PAMAP2 107 et 108) :**
+
+| Classe | Bien reconnu | Erreur principale |
+|---|---|---|
+| `effort_intense` | **100 %** | aucune |
+| `repos` | 98,8 % | 1,3 % pris pour `effort_intense` |
+| `effort_modere` | 37,5 % | 46,9 % pris pour `repos`, 15,6 % incertains |
+
+Scores globaux : AUC 0,99, précision 0,87, rappel 0,84.
+
+**Analyse :** la classe critique est parfaitement reconnue. En revanche, le pouls seul distingue mal un effort modéré du repos : selon les personnes, un pouls de 100 peut correspondre aux deux. **C'est justement pour ça que Node-RED croise le pouls avec l'accéléromètre.**
+
+**Un seul modèle pour le pouls :** l'enseignant nous a confirmé que la comparaison de deux modèles n'était demandée qu'une fois. Nous l'avons faite sur l'accéléromètre.
+
+**Détection d'anomalie :** le GMM rejetait les sujets 107 et 108 comme « inconnus » (presque 100 % de fenêtres en anomalie), car le pouls de repos varie beaucoup d'une personne à l'autre. Nous ne l'utilisons pas.
+
+**Performances sur la carte (estimation Edge Impulse) :** **À COMPLÉTER** (temps, RAM, Flash, en int8 et en float32).
+
+📸 **À AJOUTER :** captures du *Feature explorer* et de la matrice de test du projet Rehab_Pouls.
+
+---
+
+## 17. Déploiement sur les ESP32
+
+### 17.1 Export depuis Edge Impulse
+
+1. *Deployment* → **Arduino library**, **EON Compiler**, **Quantized (int8)** → *Build*.
+2. Arduino IDE → *Croquis → Inclure une bibliothèque → Ajouter la bibliothèque .ZIP*.
+3. Les deux projets ont des noms différents, donc les deux bibliothèques (`Rehab_Cardio_inferencing` et celle du pouls) peuvent être installées en même temps.
+
+### 17.2 Esclave accéléro (`esclave_accelero.ino`)
+
+- Lit le MPU6050 sur GPIO 25/26 à 62,5 Hz et garde **les 2 dernières secondes** (375 valeurs) dans un tampon circulaire.
+- Lance l'inférence **toutes les 500 ms** et affiche sur le moniteur série la **classe**, la **confiance**, le **temps d'inférence** et le score d'anomalie.
+- Répond au Master (esclave I2C **0x56**) avec **5 octets** : compteur, classe, confiance (en %), temps (en ms), anomalie.
+- Si un fil du capteur lâche, il réinitialise le capteur au lieu de planter.
+
+**Résultat sur la carte :**
+
+```
+classe=marche          confiance=1.00  temps=6 ms (DSP 5 + classif 1)  anomalie=0.47
+classe=effort_intense  confiance=1.00  temps=6 ms (DSP 5 + classif 1)  anomalie=0.87
+classe=repos           confiance=1.00  temps=6 ms (DSP 5 + classif 1)  anomalie=1.04
+```
+
+- **Temps mesuré : 5 à 6 ms** par inférence (traitement du signal 4 à 5 ms + classifieur 1 ms). Edge Impulse estimait environ 1 ms pour le classifieur seul : l'écart vient du traitement du signal (FFT), qui prend l'essentiel du temps.
+- **Test en direct :** la carte affiche `marche` quand on marche, `effort_intense` quand on court sur place, et `repos` à l'arrêt.
+- Lors des changements de mouvement, la classe peut osciller pendant environ 2 s, le temps que la fenêtre se remplisse du nouveau mouvement.
+- Une confiance de 1,00 ne prouve pas que la réponse est juste : après la quantification int8, les sorties sont très tranchées, même en cas d'erreur.
+
+📸 **À AJOUTER :** capture du moniteur série avec les trois classes. **À COMPLÉTER :** test chiffré (par exemple « 17 sur 20 pour marche »).
+
+### 17.3 Esclave MAX30102 (`esclave_max30102.ino`)
+
+Le code de l'ancien Nœud principal a été repris et complété :
+- même capteur (GPIO 25/26), même adresse d'esclave **0x55** ;
+- **code d'erreur réel** (`ERR_SENSOR_READ` = 3 quand la mesure est invalide, sinon 0) au lieu d'une simulation ;
+- plus de `delay(4000)` : la boucle utilise `millis()`, ce qui laisse l'esclave I2C réactif ;
+- une **trame de 8 octets** pour le Master. L'octet 0 reste le code d'erreur, donc l'ancien Master qui ne lit qu'un octet continue de marcher. **À COMPLÉTER :** le rôle de chaque octet ;
+- la fenêtre de 15 BPM se remplit en environ **60 s** avec le doigt bien posé. Une mesure est valide dès que le BPM est valide, même si la SpO2 vaut −1 ; après 3 mesures invalides de suite (doigt retiré), la fenêtre est vidée.
+
+**Résultat sur la carte :**
+
+```
+SpO2 = 99 %  |  BPM = 89  |  Temperature = 25.0 C  |  valide
+  >> classe=repos  confiance=0.99  temps=5 ms (DSP 4 + classif 1)  anomalie=0.00
+SpO2 = 99 %  |  BPM = 86  |  Temperature = 24.1 C  |  valide
+  >> classe=repos  confiance=0.99  temps=0 ms (DSP 0 + classif 0)  anomalie=0.00
+SpO2 = 98 %  |  BPM = 110  |  Temperature = 24.1 C  |  valide
+  >> classe=repos  confiance=0.90  temps=0 ms (DSP 0 + classif 0)  anomalie=0.00
+```
+
+- **5 ms** à la première inférence, puis « 0 ms » : le temps est arrondi à la milliseconde, donc c'est **moins d'une milliseconde** (15 valeurs seulement à traiter).
+- Classe `repos` avec une confiance de 0,90 à 0,99 pour un pouls de 86 à 110 bpm, au repos : c'est la bonne réponse.
+- **À COMPLÉTER :** test des classes `effort_modere` et `effort_intense` en récupération après un effort.
+
+### 17.4 Master
+
+**À COMPLÉTER** (en cours) : le Master lit les 5 octets de l'esclave 0x56 et les 8 octets de l'esclave 0x55 toutes les secondes, les convertit en JSON, publie sur `tinyml/activite` et `tinyml/pouls`, et garde l'affichage de diagnostic. Il peut aussi afficher l'état des deux modèles (bonus « état du modèle remonté au Nœud de diagnostic »).
+
+---
+
+## 18. Intégration : MQTT, Node-RED et alarme
+
+**À COMPLÉTER** (en cours). Ce qui est prévu dans un **nouvel onglet « TinyML »** de Node-RED, sans toucher aux onglets de la partie 1 :
+
+- affichage de l'**activité** et du **niveau d'effort cardiaque**, avec leur **confiance** et un **historique** des dernières détections ;
+- **alarme** quand `effort_intense` est détecté au-dessus d'un seuil de confiance : affichée sur le dashboard et sur la **LED du Pilotage** (`esp32/alarme`) ;
+- **acquittement de l'alarme avec le bouton** du Pilotage (`esp32/button1`) ;
+- **règles croisées** entre les deux modèles, par exemple :
+  - activité `repos` + pouls `effort_intense` → « pouls élevé au repos » ;
+  - activité `marche` + pouls `effort_intense` → « effort mal toléré » ;
+  - activité `effort_intense` + pouls `repos` → incohérence, capteur probablement mal posé ;
+- **vote sur plusieurs fenêtres** (classe majoritaire sur les 5 derniers résultats) pour éviter les fausses alarmes lors des changements de mouvement ;
+- **journal des symptômes** (le patient signale une douleur ou un essoufflement) et **rapport de séance rédigé par un LLM**, avec des données anonymes et un résumé factuel qui ne remplace pas un avis médical.
+
+📸 **À AJOUTER :** captures du flow de l'onglet TinyML et du dashboard avec l'alarme déclenchée. Le flow JSON mis à jour doit être déposé dans `node-red/` sur le dépôt.
+
+---
+
+## 19. Difficultés rencontrées et solutions
+
+| Problème | Cause | Solution |
+|---|---|---|
+| Tous les fichiers PAMAP2 importés avec le label « Infer from filename » | Le texte avait été tapé comme un label au lieu de cocher l'option | Suppression des 240 échantillons, puis réimport en cochant le bouton « Infer from filename » |
+| Le script ne trouvait pas les fichiers `.dat` | Dossier décompressé deux fois (`PAMAP2_Dataset\PAMAP2_Dataset\Protocol`) | Chemin corrigé dans le script |
+| Data forwarder : « Opening COM7: Access denied » | Le moniteur série d'Arduino utilisait déjà le port | Fermer le moniteur série avant de lancer le forwarder |
+| Export : « Can only generate code for a single Keras block » | L'impulse contenait deux classifieurs (dense et CNN) | Captures du CNN conservées, puis CNN retiré de l'impulse avant l'export |
+| Sur la carte : `ERR: Would write outside feature buffer` (erreur −5) | Deux blocs de traitement restaient dans l'impulse (39 + 375 = 414 valeurs, alors que le dense en attend 39) | Bloc Raw data retiré, ré-entraînement, nouvel export |
+| Arduino : « Library … is already installed, but with a different version » | L'IDE refuse d'écraser une bibliothèque du même nom | Suppression du dossier dans `Documents\Arduino\libraries`, puis réinstallation |
+| Esclave MAX30102 : fenêtre qui ne se remplissait jamais | Une mesure était jugée invalide dès que la SpO2 valait −1, même avec un BPM correct | Validité basée sur le BPM seul |
+| Détection d'anomalie qui rejette presque tout | Seuil par défaut trop strict, données d'entraînement trop différentes de nos données | Score affiché mais pas utilisé pour l'alarme |
+
+---
+
+## 20. Limites du système
+
+- **Pas de vrais patients :** les données (PAMAP2 et nos enregistrements) viennent de personnes en bonne santé.
+- **Orientation du capteur :** l'accéléromètre de PAMAP2 n'est pas orienté comme le nôtre. Le filtre passe-haut limite le problème, mais le capteur doit toujours être porté de la même façon.
+- **Peu de données à nous :** nos enregistrements viennent d'une seule personne. Un test sur une autre personne, jamais vue, reste à faire pour l'accéléromètre.
+- **`effort_intense` sur PAMAP2 :** environ 20 % des fenêtres de test sont encore prises pour du repos.
+- **Pouls :** PAMAP2 mesure le pouls avec une **ceinture thoracique**, alors que notre MAX30102 est **optique, au doigt**, et ne donne qu'une valeur toutes les 4 s. Les classes du pouls sont définies par l'**activité**, pas par le pouls lui-même : le modèle reconnaît mal l'effort modéré.
+- **Le capteur au doigt ne mesure pas pendant l'effort** (le doigt bouge) : le pouls n'est lisible qu'au repos ou pendant la récupération, et la fenêtre de 60 s mélange alors des valeurs fortes et faibles.
+- **Détection d'anomalie inutilisable en l'état :** son seuil doit être réglé sur nos propres données.
+- **Validation optimiste :** les fenêtres qui se chevauchent rendent la validation trop facile ; seuls le test et l'essai en direct sont fiables.
+
+---
+
+## 21. Refaire notre travail : résumé des étapes
+
+1. **Télécharger PAMAP2**, lancer `convert_pamap2.py` (accéléromètre) et `convert_pamap2_pouls.py` (pouls).
+2. **Créer deux projets Edge Impulse** (Rehab_Cardio et Rehab_Pouls), cible ESP-EYE.
+3. **Importer** les CSV (*Upload data*, label « Infer from filename »).
+4. **Enregistrer ses propres données** : brancher le MPU6050 sur GPIO 25/26, téléverser `collecte_mpu6050.ino`, fermer le moniteur série, lancer `edge-impulse-data-forwarder`, puis *Data acquisition → Record new data* (10 s, label exact).
+5. **Créer les impulses** (réglages des sections 15.1 et 16), générer les caractéristiques, entraîner, puis tester avec *Model testing → Classify all*.
+6. **Garder un seul classifieur et un seul bloc de traitement par impulse** avant l'export.
+7. **Exporter** en Arduino library (EON, int8), installer le zip, téléverser `esclave_accelero.ino` et `esclave_max30102.ino` en adaptant la ligne `#include <..._inferencing.h>`.
+8. **Master et Node-RED :** voir les sections 17.4 et 18.
+
+**Code à déposer sur le dépôt (À COMPLÉTER) :** `collecte_mpu6050.ino`, `esclave_accelero.ino`, `esclave_max30102.ino`, le code du Master, `convert_pamap2.py`, `convert_pamap2_pouls.py` et le flow Node-RED mis à jour.
+
+---
+
+## 22. Références
+
+- Reiss, A. (2012). *PAMAP2 Physical Activity Monitoring* [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5NW2H
+- [Documentation Edge Impulse](https://docs.edgeimpulse.com/)
+- [Edge Impulse : Data forwarder](https://docs.edgeimpulse.com/docs/tools/edge-impulse-cli/cli-data-forwarder)
+- Cours et TP TinyML de M. Djemaa (ISIS) : TP1 (gestes avec MPU6050) et TP2 (Smart Patient Monitor).
+- [DFRobot : capteur Gravity MAX30102 (SEN0518)](https://wiki.dfrobot.com/SKU_SEN0518_Gravity_MAX30102_Heart_Rate_and_Oximeter_Sensor)
