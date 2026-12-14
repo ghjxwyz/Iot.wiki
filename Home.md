@@ -24,6 +24,7 @@ Un capteur au bout du doigt mesure la **fréquence cardiaque** et le **taux d'ox
 11. [Structure du dépôt GitHub](#11-structure-du-dépôt-github)
 
 **Partie 2 : TinyML**
+
 12. [Thème et cas d'usage](#12-thème-et-cas-dusage)
 13. [Architecture mise à jour](#13-architecture-mise-à-jour)
 14. [Origine des données](#14-origine-des-données)
