@@ -377,8 +377,8 @@ Les topics de la partie 1 (`principal/capteur`, `principal/statut`, `esp32/butto
 
 - **Nom :** PAMAP2 Physical Activity Monitoring.
 - **Lien :** https://doi.org/10.24432/C5NW2H (UCI Machine Learning Repository).
-- **Auteur :** Reiss, A. (2012).
-- **Licence :** **À COMPLÉTER** (relever la licence affichée sur la page UCI).
+- **Auteur :** Attila Reiss (2012).
+- **Licence :** Creative Commons Attribution 4.0 International (**CC BY 4.0**) : réutilisation libre, à condition de citer l'auteur.
 - **Contenu :** 9 sujets, 18 activités, 3 centrales inertielles (poignet dominant, poitrine, cheville) à 100 Hz, et un cardiofréquencemètre (ceinture) à environ 9 Hz.
 - **Pourquoi lui :** il a un accéléromètre **au poignet** (comme notre MPU6050) **et** un pouls (comme notre MAX30102), sur les mêmes activités. Le même dataset sert donc aux deux modèles.
 
@@ -396,10 +396,11 @@ Les topics de la partie 1 (`principal/capteur`, `principal/statut`, `esp32/butto
 - **Programme de collecte :** `collecte_mpu6050.ino` lit l'accélération en m/s² (plage ±8 g) à **62,5 Hz** et l'envoie sur le port série au format `accX,accY,accZ`.
 - **Envoi vers Edge Impulse :** outil `edge-impulse-data-forwarder` (axes `accX,accY,accZ`, appareil `noeud_principal`).
 - **Protocole :** enregistrements de 10 s. `repos` : assise ou debout, bras immobile. `marche` : marche normale, bras qui se balance. `effort_intense` : course sur place.
-- **Quantité :** 10 enregistrements par classe pour l'entraînement, et 3 par classe placés dans le jeu de test.
-- **Qui :** **À COMPLÉTER** (prénom de la personne qui a enregistré, et date).
+- **Quantité :** 11 enregistrements par classe (33 au total) : 8 par classe pour l'entraînement et 3 par classe placés dans le jeu de test.
+- **Quand :** le 7 décembre 2026 (3 premiers essais) et le 10 décembre 2026 (tous les autres).
+- **Qui :** une seule personne du groupe (**À COMPLÉTER** : prénom). Les enregistrements de test viennent donc de la même personne que ceux d'entraînement.
 
-> Au repos, notre capteur donne environ accX = 10,4, accY = 0, accZ = 0,8 m/s² : la gravité est sur l'axe X. Dans PAMAP2, au repos, elle est répartie autrement (moyennes accX = −1,6, accY = 3,5, accZ = 5,1 m/s²), car le capteur n'est pas orienté de la même façon. Voir le filtre passe-haut en section 15.2.
+> Au repos, notre capteur donne environ accX = 10,4, accY = 0, accZ = 0,8 m/s² : la gravité est sur l'axe X. Dans PAMAP2, au repos, elle est répartie autrement (moyennes accX = −1,6, accY = 3,5, accZ = 5,1 m/s²), car le capteur n'est pas orienté de la même façon. C'est pour cela que nous avons ajouté nos propres enregistrements à l'entraînement (voir la section 15.2).
 
 ### 14.3 Préparation des données PAMAP2
 
@@ -434,6 +435,13 @@ Le script `convert_pamap2_pouls.py` (pouls) fait la même chose avec la colonne 
 
 **Import dans Edge Impulse :** *Data acquisition → Upload data*, label « Infer from filename », séparation automatique 80/20 (accéléromètre) ou catégories Training/Testing choisies à la main (pouls).
 
+**Données finales dans Edge Impulse :**
+
+| Projet | Entraînement | Test |
+|---|---|---|
+| Rehab_Cardio (accéléromètre) | 176 enregistrements de 10 s : 152 PAMAP2 + 24 ESP32 | 50 enregistrements : 41 PAMAP2 + 9 ESP32 |
+| Rehab_Pouls | 73 échantillons : 44 `repos`, 20 `effort_modere`, 9 `effort_intense` | 15 échantillons (sujets 107 et 108) : 10 `repos`, 4 `effort_modere`, 1 `effort_intense` |
+
 📸 **À AJOUTER :** capture de *Data acquisition* (quantité de données par classe, répartition train/test).
 
 ---
@@ -457,10 +465,10 @@ Une fenêtre de 2 s contient 125 mesures × 3 axes = **375 valeurs**.
 ### 15.2 Traitement du signal (Spectral Analysis)
 
 - Scale axes 1, analyse **FFT**, longueur de FFT **16**, log du spectre et chevauchement des fenêtres FFT activés.
-- **Filtre passe-haut à 1 Hz** : il enlève la gravité, donc l'effet de l'orientation du capteur, qui n'est pas la même entre PAMAP2 et notre ESP32. Au TP2, il n'y avait pas de filtre ; ici, il était nécessaire. **À VÉRIFIER** dans le projet que ce réglage est bien celui enregistré.
+- **Pas de filtre** (réglage « none »), comme au TP2. Un filtre passe-haut à 1 Hz avait été envisagé pour enlever la gravité, mais le réglage enregistré dans le projet est « none ». La gravité reste donc dans les caractéristiques : c'est l'ajout de nos propres enregistrements ESP32 à l'entraînement qui permet au modèle de bien marcher avec notre capteur.
 - Le bloc transforme les 375 valeurs en **39 caractéristiques** (énergie par bande de fréquence, pics, etc.).
 
-**Feature explorer** (6 510 fenêtres d'entraînement, avec PAMAP2 seul) :
+**Feature explorer** (6 510 fenêtres d'entraînement avec PAMAP2 seul, 7 391 après l'ajout de nos enregistrements) :
 - `effort_intense` forme un groupe **bien séparé** des deux autres. C'est la classe critique, donc c'est rassurant.
 - `repos` et `marche` **se chevauchent** en partie : au poignet, un bras qui bouge peu pendant la marche ressemble à un bras qui bouge un peu au repos.
 - Un petit groupe de fenêtres `repos` est isolé : probablement un sujet dont le capteur avait une autre orientation.
@@ -485,16 +493,31 @@ Une fenêtre de 2 s contient 125 mesures × 3 axes = **375 valeurs**.
 | `repos` bien reconnu | 95,7 % | 93,8 % |
 | `effort_intense` pris pour `repos` (**alarme manquée**) | 1,6 % | 1,3 % |
 | `repos` pris pour `effort_intense` (**fausse alarme**) | 2,3 % | **0 %** |
-| Temps d'inférence estimé | ~1 ms | **À COMPLÉTER** |
-| RAM | 1,3 Ko | **À COMPLÉTER** |
-| Flash | 14,6 Ko | **À COMPLÉTER** |
+| Temps d'inférence estimé | ~1 ms | non relevé (*) |
+| RAM | 1,3 Ko | non relevé (*) |
+| Flash | 14,6 Ko | non relevé (*) |
 
-**Comparaison int8 / float32 :** **À COMPLÉTER** (menu *Model version* de chaque classifieur : précision, temps, RAM, Flash).
+(*) Les performances du CNN n'ont pas été relevées avant que son bloc soit retiré de l'impulse, et aucune version du projet n'avait été sauvegardée.
+
+**Modèle final : int8 contre float32.** Il s'agit du réseau dense ré-entraîné le 11/12/2026 avec nos enregistrements ESP32. Validation sur 1 479 fenêtres. Performances estimées par Edge Impulse pour la cible ESP-EYE (ESP32 240 MHz), moteur EON, classifieur seul (sans le traitement du signal).
+
+| | float32 | **int8 (déployé)** |
+|---|---|---|
+| Précision (validation) | 98,4 % | 98,6 % |
+| `effort_intense` bien reconnu | 98,6 % | 98,8 % |
+| `marche` bien reconnu | 99,2 % | 98,7 % |
+| `repos` bien reconnu | 97,7 % | 98,2 % |
+| Temps d'inférence | 3 ms | 1 ms |
+| RAM | 1,4 Ko | 1,3 Ko |
+| Flash | 14,4 Ko | 14,6 Ko |
+| Taille du modèle | 6,0 Ko | 3,4 Ko |
+
+Ici, la quantification int8 ne coûte rien en précision : elle rend l'inférence 3 fois plus rapide et divise la taille du modèle presque par deux. La Flash totale ne baisse pas, car le code de quantification s'ajoute. C'est la version int8 qui est déployée.
 
 **Analyse :**
-- Le dense est un peu plus précis et beaucoup plus léger.
+- Le dense est un peu plus précis, et il reçoit 10 fois moins de valeurs en entrée (39 contre 375).
 - Le CNN ne donne **aucune fausse alarme** en validation, mais confond plus souvent `repos` et `marche`, ce qui est sans gravité ici (pas d'alarme).
-- Le CNN reçoit le signal brut, donc la gravité et l'orientation du capteur peuvent l'influencer. Le dense, lui, profite du filtre passe-haut.
+- Le CNN reçoit le signal brut : il doit apprendre seul ce que le bloc Spectral Analysis calcule pour le dense.
 - ⚠️ La validation tire des fenêtres au hasard parmi des fenêtres qui se chevauchent (pas de 200 ms) : ces chiffres sont **optimistes**. Le jeu de test, plus bas, est plus honnête.
 
 📸 **À AJOUTER :** captures des deux classifieurs (précision, matrice de confusion, performances sur la carte).
@@ -511,24 +534,36 @@ Une fenêtre de 2 s contient 125 mesures × 3 axes = **375 valeurs**.
 
 Une alarme manquée sur cinq : c'est bien pire que la validation. Hypothèses : `effort_intense` regroupe deux mouvements assez différents (course et corde à sauter), et les sujets ne courent pas tous au même rythme.
 
-**Après ré-entraînement avec nos 30 enregistrements ESP32 :**
+**Après ré-entraînement avec nos enregistrements ESP32 (10/12/2026) :** le CNN atteint 95,6 % en validation (`effort_intense` 99,2 %, `marche` 95,6 %, `repos` 92,2 %). Au test, les deux modèles ont un F1 pondéré très proche (0,93 pour le dense, 0,92 pour le CNN).
 
-- CNN en validation : **95,6 %**, `effort_intense` reconnu à **99,2 %** (0,8 % d'erreurs), `marche` 95,6 %, `repos` 92,2 %, F1 pondéré 0,96.
-- **Sur nos 9 enregistrements ESP32 de test :** `effort_intense` 3 sur 3 bien reconnus ; `marche` 2 bien reconnus et 1 à 23 % ; `repos` bien reconnu. **C'est la preuve que le modèle marche avec notre vrai capteur.**
-- Sur les fenêtres PAMAP2 de test, `effort_intense` reste à 79 % : ce point faible vient du dataset, pas de notre capteur.
-- Les deux modèles ont un F1 pondéré très proche au test (0,93 pour le dense, 0,92 pour le CNN).
+**Test du modèle final déployé** (dense, ré-entraîné le 11/12/2026). Résultats fenêtre par fenêtre, en float32, sans tenir compte du détecteur d'anomalie :
+
+| Données de test | Classe | Bien reconnu | Erreur principale |
+|---|---|---|---|
+| **Nos 9 enregistrements ESP32** (378 fenêtres) | `effort_intense` | **100 %** (126 sur 126) | aucune |
+| | `marche` | 98,4 % (124 sur 126) | 2 fenêtres incertaines |
+| | `repos` | 99,2 % (125 sur 126) | 1 fenêtre incertaine |
+| **PAMAP2** (41 enregistrements, 1 722 fenêtres) | `effort_intense` | 90,8 % | 8,3 % pris pour `repos` |
+| | `marche` | 93,0 % | 6,4 % pris pour `repos` |
+| | `repos` | 91,2 % | 4,1 % pris pour `marche`, 3,1 % pour `effort_intense` |
+
+Au total, 93,0 % des 2 100 fenêtres de test sont bien classées. Une fenêtre est « incertaine » quand la confiance est inférieure à 0,6.
+
+- **Nos enregistrements ESP32 sont presque tous bien reconnus : c'est la preuve que le modèle marche avec notre vrai capteur.** Ils viennent toutefois de la même personne que les données d'entraînement.
+- Sur PAMAP2, les alarmes manquées (`effort_intense` pris pour `repos`) passent de 21,3 % à 8,3 % par rapport au premier modèle.
+- La précision globale affichée par Edge Impulse (14,7 %) ne reflète pas le classifieur : le détecteur d'anomalie classe 84 % des fenêtres en « anomalie », et Edge Impulse les compte comme des erreurs (voir 15.5).
 
 📸 **À AJOUTER :** capture de *Model testing* (matrice et liste de nos enregistrements ESP32).
 
 ### 15.5 Détection d'anomalie (GMM)
 
 - Edge Impulse propose aujourd'hui un **GMM** (Gaussian Mixture Model), équivalent moderne du K-Means du TP2. Il répond à la question « ce mouvement ressemble-t-il à ce que je connais ? ».
-- **Observation :** avec ses réglages par défaut, il est **trop strict**. Au test, presque toutes les fenêtres étaient marquées comme anomalies, et sur la carte le score vaut environ 9 au repos.
+- **Observation :** avec ses réglages par défaut, il est **trop strict**. Au test, 84 % des fenêtres (1 756 sur 2 100) sont marquées comme anomalies, même celles qui sont bien classées, et sur la carte le score vaut environ 9 au repos.
 - **Décision :** le score est calculé et affiché, mais **il ne déclenche pas d'alarme**. Il faudrait régler son seuil sur nos propres gestes.
 
 ### 15.6 Modèle retenu
 
-**Le modèle A (dense) est déployé** : résultats de test équivalents au CNN, beaucoup plus léger, et indépendant de l'orientation grâce au filtre passe-haut. Le CNN a été comparé puis retiré de l'impulse exportée (voir la [section 19](#19-difficultés-rencontrées-et-solutions)).
+**Le modèle A (dense) est déployé**, en int8 : résultats de test équivalents au CNN, avec 10 fois moins de valeurs en entrée. Le CNN a été comparé puis retiré de l'impulse exportée (voir la [section 19](#19-difficultés-rencontrées-et-solutions)).
 
 ---
 
@@ -541,14 +576,16 @@ Projet Edge Impulse : **Rehab_Pouls**.
 | Bloc | Réglage |
 |---|---|
 | Time series data | Fenêtre **60 000 ms**, pas **8 000 ms**, **0,25 Hz**, zero-pad coché, axe `bpm` |
-| Traitement | **Flatten** : moyenne, minimum, maximum, RMS, écart-type (plus adapté qu'une FFT à un signal de 15 points) |
+| Traitement | **Flatten** : moyenne, minimum, maximum, RMS, écart-type, asymétrie (skewness) et aplatissement (kurtosis), soit **7 caractéristiques** (plus adapté qu'une FFT à un signal de 15 points) |
 | Apprentissage | **Classification** dense 20 → 10, 300 cycles, taux 0,0005, validation 20 % |
 
-**Test sur 2 personnes jamais vues (sujets PAMAP2 107 et 108) :**
+Données : 73 échantillons d'entraînement (584 fenêtres) et 15 échantillons de test (voir la section 14.3).
+
+**Test sur 2 personnes jamais vues (sujets PAMAP2 107 et 108), en float32 :**
 
 | Classe | Bien reconnu | Erreur principale |
 |---|---|---|
-| `effort_intense` | **100 %** | aucune |
+| `effort_intense` | **100 %** (1 seul enregistrement, 8 fenêtres) | aucune |
 | `repos` | 98,8 % | 1,3 % pris pour `effort_intense` |
 | `effort_modere` | 37,5 % | 46,9 % pris pour `repos`, 15,6 % incertains |
 
@@ -558,9 +595,22 @@ Scores globaux : AUC 0,99, précision 0,87, rappel 0,84.
 
 **Un seul modèle pour le pouls :** l'enseignant nous a confirmé que la comparaison de deux modèles n'était demandée qu'une fois. Nous l'avons faite sur l'accéléromètre.
 
-**Détection d'anomalie :** le GMM rejetait les sujets 107 et 108 comme « inconnus » (presque 100 % de fenêtres en anomalie), car le pouls de repos varie beaucoup d'une personne à l'autre. Nous ne l'utilisons pas.
+**Détection d'anomalie :** le GMM rejetait les sujets 107 et 108 comme « inconnus » (presque 100 % de fenêtres en anomalie), car le pouls de repos varie beaucoup d'une personne à l'autre. Le bloc a donc été retiré de l'impulse.
 
-**Performances sur la carte (estimation Edge Impulse) :** **À COMPLÉTER** (temps, RAM, Flash, en int8 et en float32).
+**int8 contre float32.** Validation sur 117 fenêtres. Performances estimées pour la cible ESP-EYE, moteur EON, classifieur seul :
+
+| | float32 | int8 (déployé) |
+|---|---|---|
+| Précision (validation) | **87,2 %** | 79,5 % |
+| `effort_intense` bien reconnu | 7 sur 11 | **1 sur 11** |
+| `effort_modere` bien reconnu | 26 sur 34 | 21 sur 34 |
+| `repos` bien reconnu | 69 sur 72 | 71 sur 72 |
+| Temps d'inférence | 3 ms | 1 ms |
+| RAM | 1,3 Ko | 1,3 Ko |
+| Flash | 11,9 Ko | 14,0 Ko |
+| Taille du modèle | 3,5 Ko | 2,8 Ko |
+
+⚠️ **Ici, la quantification int8 dégrade fortement le modèle** : en validation, `effort_intense` n'est plus reconnu qu'une fois sur 11. Avec seulement 7 caractéristiques et peu de données, l'arrondi en int8 fait perdre trop de précision. La version float32 prend même moins de Flash et reste très rapide. **Il faudrait donc redéployer le modèle pouls en float32** (*Deployment → Unoptimized (float32)*).
 
 📸 **À AJOUTER :** captures du *Feature explorer* et de la matrice de test du projet Rehab_Pouls.
 
@@ -602,8 +652,22 @@ Le code de l'ancien Nœud principal a été repris et complété :
 - même capteur (GPIO 25/26), même adresse d'esclave **0x55** ;
 - **code d'erreur réel** (`ERR_SENSOR_READ` = 3 quand la mesure est invalide, sinon 0) au lieu d'une simulation ;
 - plus de `delay(4000)` : la boucle utilise `millis()`, ce qui laisse l'esclave I2C réactif ;
-- une **trame de 8 octets** pour le Master. L'octet 0 reste le code d'erreur, donc l'ancien Master qui ne lit qu'un octet continue de marcher. **À COMPLÉTER :** le rôle de chaque octet ;
-- la fenêtre de 15 BPM se remplit en environ **60 s** avec le doigt bien posé. Une mesure est valide dès que le BPM est valide, même si la SpO2 vaut −1 ; après 3 mesures invalides de suite (doigt retiré), la fenêtre est vidée.
+- une **trame de 8 octets** pour le Master (tableau ci-dessous). L'octet 0 reste le code d'erreur, donc l'ancien Master qui ne lit qu'un octet continue de marcher ;
+- la fenêtre de 15 BPM se remplit en environ **60 s** avec le doigt bien posé. Dans le code actuel, une mesure n'est valide que si le BPM **et** la SpO2 sont valides ; après 3 mesures invalides de suite (doigt retiré), la fenêtre est vidée ;
+- au démarrage, le programme vérifie seulement que le capteur répond à l'adresse 0x57 sur GPIO 25/26, sans appeler `MAX30102.begin()`, car cet appel de la bibliothèque DFRobot posait problème avec ces broches. Si le capteur ne répond pas, il affiche `init fail!` en boucle.
+
+**Trame envoyée au Master (8 octets) :**
+
+| Octet | Contenu |
+|---|---|
+| 0 | Code d'erreur (0 = aucune, 3 = mesure invalide) |
+| 1 | Compteur, augmente à chaque nouvelle mesure : le Master voit ainsi si la donnée est neuve |
+| 2 | Classe : 0 = `repos`, 1 = `effort_modere`, 2 = `effort_intense`, 255 = pas de résultat (fenêtre pas encore pleine ou mesure invalide) |
+| 3 | Confiance en % (0 à 100) |
+| 4 | BPM (0 si mesure invalide) |
+| 5 | SpO2 en % (0 si mesure invalide) |
+| 6 | Temps d'inférence en ms |
+| 7 | Score d'anomalie × 10, plafonné à 255 (toujours 0 : le modèle pouls n'a plus de bloc d'anomalie) |
 
 **Résultat sur la carte :**
 
@@ -654,7 +718,12 @@ SpO2 = 98 %  |  BPM = 110  |  Temperature = 24.1 C  |  valide
 | Export : « Can only generate code for a single Keras block » | L'impulse contenait deux classifieurs (dense et CNN) | Captures du CNN conservées, puis CNN retiré de l'impulse avant l'export |
 | Sur la carte : `ERR: Would write outside feature buffer` (erreur −5) | Deux blocs de traitement restaient dans l'impulse (39 + 375 = 414 valeurs, alors que le dense en attend 39) | Bloc Raw data retiré, ré-entraînement, nouvel export |
 | Arduino : « Library … is already installed, but with a different version » | L'IDE refuse d'écraser une bibliothèque du même nom | Suppression du dossier dans `Documents\Arduino\libraries`, puis réinstallation |
-| Esclave MAX30102 : fenêtre qui ne se remplissait jamais | Une mesure était jugée invalide dès que la SpO2 valait −1, même avec un BPM correct | Validité basée sur le BPM seul |
+| Esclave MAX30102 : fenêtre qui se vide souvent | Une mesure est jugée invalide dès que la SpO2 vaut −1, même avec un BPM correct | Correctif proposé : valider la mesure sur le BPM seul (**pas encore appliqué** dans la version actuelle du code) |
+| Enregistrements `effort_intense` plats à 0 pendant la course | Les fils du MPU6050 se débranchaient avec les secousses, et l'ESP32 n'envoyait plus de mesures | Enregistrements supprimés, montage fixé au poignet, puis nouveaux enregistrements |
+| Data forwarder connecté au projet du TP1 | Le forwarder garde en mémoire le dernier projet utilisé | Relance avec `edge-impulse-data-forwarder --clean`, puis choix de Rehab_Cardio |
+| Edge Impulse demande de « cloner » le projet pour entraîner | La page ouverte était la vue publique en lecture seule (`/live/` dans l'adresse) | Retour sur la vue d'édition `studio.edgeimpulse.com/studio/1185648` |
+| Modèle pouls : `effort_intense` presque jamais reconnu en int8 | La quantification int8 dégrade ce petit modèle (79,5 % contre 87,2 % en float32) | **À faire :** redéployer en float32 |
+| 47 fichiers PAMAP2 encore étiquetés « Infer from filename » dans le jeu de test | Restes du premier import raté | **À faire :** les supprimer dans *Data acquisition → Test* |
 | Détection d'anomalie qui rejette presque tout | Seuil par défaut trop strict, données d'entraînement trop différentes de nos données | Score affiché mais pas utilisé pour l'alarme |
 
 ---
@@ -662,9 +731,11 @@ SpO2 = 98 %  |  BPM = 110  |  Temperature = 24.1 C  |  valide
 ## 20. Limites du système
 
 - **Pas de vrais patients :** les données (PAMAP2 et nos enregistrements) viennent de personnes en bonne santé.
-- **Orientation du capteur :** l'accéléromètre de PAMAP2 n'est pas orienté comme le nôtre. Le filtre passe-haut limite le problème, mais le capteur doit toujours être porté de la même façon.
+- **Orientation du capteur :** l'accéléromètre de PAMAP2 n'est pas orienté comme le nôtre, et aucun filtre n'enlève la gravité. Ce sont nos propres enregistrements qui compensent : le capteur doit donc toujours être porté de la même façon.
 - **Peu de données à nous :** nos enregistrements viennent d'une seule personne. Un test sur une autre personne, jamais vue, reste à faire pour l'accéléromètre.
-- **`effort_intense` sur PAMAP2 :** environ 20 % des fenêtres de test sont encore prises pour du repos.
+- **`effort_intense` sur PAMAP2 :** 8,3 % des fenêtres de test PAMAP2 sont encore prises pour du repos (21,3 % avant l'ajout de nos données).
+- **Modèle pouls en int8 :** la version quantifiée, déployée actuellement, reconnaît mal `effort_intense` (voir la section 16).
+- **Peu de données d'effort pour le pouls :** 9 échantillons `effort_intense` à l'entraînement et 1 seul au test.
 - **Pouls :** PAMAP2 mesure le pouls avec une **ceinture thoracique**, alors que notre MAX30102 est **optique, au doigt**, et ne donne qu'une valeur toutes les 4 s. Les classes du pouls sont définies par l'**activité**, pas par le pouls lui-même : le modèle reconnaît mal l'effort modéré.
 - **Le capteur au doigt ne mesure pas pendant l'effort** (le doigt bouge) : le pouls n'est lisible qu'au repos ou pendant la récupération, et la fenêtre de 60 s mélange alors des valeurs fortes et faibles.
 - **Détection d'anomalie inutilisable en l'état :** son seuil doit être réglé sur nos propres données.
