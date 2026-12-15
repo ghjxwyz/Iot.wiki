@@ -454,7 +454,9 @@ Le script `convert_pamap2_pouls.py` (pouls) fait la même chose avec la colonne 
 | Rehab_Cardio (accéléromètre) | 176 enregistrements de 10 s : 152 PAMAP2 + 24 ESP32 | 50 enregistrements : 41 PAMAP2 + 9 ESP32 |
 | Rehab_Pouls | 73 échantillons : 44 `repos`, 20 `effort_modere`, 9 `effort_intense` | 15 échantillons (sujets 107 et 108) : 10 `repos`, 4 `effort_modere`, 1 `effort_intense` |
 
-📸 **À AJOUTER :** capture de *Data acquisition* (quantité de données par classe, répartition train/test).
+![Data acquisition Rehab_Cardio](https://github.com/user-attachments/assets/e4ebeaa0-2138-4a77-ab76-e098996ebab8)
+
+*Data acquisition (Rehab_Cardio) : 45 min de données au total.*
 
 ---
 
@@ -472,7 +474,9 @@ Projet Edge Impulse : **Rehab_Cardio**. Cible d'estimation : **Espressif ESP-EYE
 
 Une fenêtre de 2 s contient 125 mesures × 3 axes = **375 valeurs**.
 
-📸 **À AJOUTER :** capture de *Create impulse*.
+![Impulse Rehab_Cardio](https://github.com/user-attachments/assets/9dd9328c-5fe2-4f3b-bf90-7de0416304ad)
+
+*Impulse Rehab_Cardio : fenêtre 2 s, pas 200 ms, 62,5 Hz, puis Spectral Analysis, Classification et Anomaly Detection (GMM).*
 
 ### 15.2 Traitement du signal (Spectral Analysis)
 
@@ -485,7 +489,9 @@ Une fenêtre de 2 s contient 125 mesures × 3 axes = **375 valeurs**.
 - `repos` et `marche` **se chevauchent** en partie : au poignet, un bras qui bouge peu pendant la marche ressemble à un bras qui bouge un peu au repos.
 - Un petit groupe de fenêtres `repos` est isolé : probablement un sujet dont le capteur avait une autre orientation.
 
-📸 **À AJOUTER :** capture du *Feature explorer*.
+![Feature explorer Rehab_Cardio](https://github.com/user-attachments/assets/72dd0bb7-c12b-4036-864b-a198f68bcea9)
+
+*Feature explorer : `effort_intense` (bleu) est bien séparé, `repos` (vert) et `marche` (orange) se chevauchent en partie.*
 
 ### 15.3 Les deux modèles comparés
 
@@ -532,7 +538,11 @@ Ici, la quantification int8 ne coûte rien en précision : elle rend l'inférenc
 - Le CNN reçoit le signal brut : il doit apprendre seul ce que le bloc Spectral Analysis calcule pour le dense.
 - ⚠️ La validation tire des fenêtres au hasard parmi des fenêtres qui se chevauchent (pas de 200 ms) : ces chiffres sont **optimistes**. Le jeu de test, plus bas, est plus honnête.
 
-📸 **À AJOUTER :** captures des deux classifieurs (précision, matrice de confusion, performances sur la carte).
+![Classifieur Rehab_Cardio int8](https://github.com/user-attachments/assets/1d279ef8-b276-4bfb-8213-8e683c92535b)
+
+![Performances sur ESP32](https://github.com/user-attachments/assets/b6475d80-7ab0-49ba-9984-f079662fab7a)
+
+*Modèle final (dense, int8) : 98,6 % en validation, 1 ms, RAM 1,3 Ko, Flash 14,6 Ko. Le CNN n'a pas pu être capturé : son bloc avait déjà été retiré de l'impulse.*
 
 ### 15.4 Test sur des données jamais vues
 
@@ -565,7 +575,9 @@ Au total, 93,0 % des 2 100 fenêtres de test sont bien classées. Une fenêtre e
 - Sur PAMAP2, les alarmes manquées (`effort_intense` pris pour `repos`) passent de 21,3 % à 8,3 % par rapport au premier modèle.
 - La précision globale affichée par Edge Impulse (14,7 %) ne reflète pas le classifieur : le détecteur d'anomalie classe 84 % des fenêtres en « anomalie », et Edge Impulse les compte comme des erreurs (voir 15.5).
 
-📸 **À AJOUTER :** capture de *Model testing* (matrice et liste de nos enregistrements ESP32).
+![Model testing Rehab_Cardio](https://github.com/user-attachments/assets/10421229-c8bc-4cae-880d-7cdf87fe1882)
+
+*Matrice de test brute d'Edge Impulse. La colonne ANOMALY contient les fenêtres rejetées par le GMM (84 %), d'où la faible précision affichée (voir 15.5). Les résultats sans le détecteur sont dans le tableau ci-dessus.*
 
 ### 15.5 Détection d'anomalie (GMM)
 
@@ -624,7 +636,23 @@ Scores globaux : AUC 0,99, précision 0,87, rappel 0,84.
 
 ⚠️ **Ici, la quantification int8 dégrade fortement le modèle** : en validation, `effort_intense` n'est plus reconnu qu'une fois sur 11. Avec seulement 7 caractéristiques et peu de données, l'arrondi en int8 fait perdre trop de précision. La version float32 prend même moins de Flash et reste très rapide. **Il faudrait donc redéployer le modèle pouls en float32** (*Deployment → Unoptimized (float32)*).
 
-📸 **À AJOUTER :** captures du *Feature explorer* et de la matrice de test du projet Rehab_Pouls.
+![Impulse Rehab_Pouls](https://github.com/user-attachments/assets/e61ed302-2766-44d5-a132-7030ca561891)
+
+*Impulse Rehab_Pouls : fenêtre 60 s, pas 8 s, 0,25 Hz, puis Flatten et Classification.*
+
+![Feature explorer Rehab_Pouls](https://github.com/user-attachments/assets/3a8f8fd6-b5c1-47fe-a414-f0d28effbef1)
+
+*Feature explorer (moyenne, minimum et maximum du BPM) : `effort_intense` (bleu) est à part, `effort_modere` et `repos` se mélangent.*
+
+| int8 (déployé) | float32 |
+|---|---|
+| ![Classifieur pouls int8](https://github.com/user-attachments/assets/ac546157-3d39-4e2e-871d-031fc3432a67) | ![Classifieur pouls float32](https://github.com/user-attachments/assets/631e07bb-30c7-46b8-ba67-9381dcec9c03) |
+
+*Validation : 79,5 % en int8 contre 87,2 % en float32.*
+
+![Model testing Rehab_Pouls](https://github.com/user-attachments/assets/216485c7-643e-4a3f-b7a8-418b03fe95fe)
+
+*Test sur les sujets 107 et 108 (float32).*
 
 ---
 
