@@ -341,11 +341,22 @@ Les deux modèles n'utilisent pas les mêmes noms de classes, car ils ne répond
 
 Après discussion avec l'enseignant, nous avons donné **un ESP32 à chaque capteur**. Chacun fait tourner son propre modèle, et un **Master** (l'ancien Nœud de diagnostic) les interroge en I2C, comme dans la partie 1.
 
-```
-ESP32 « accéléro »  (esclave I2C 0x56) : MPU6050 → modèle ACTIVITÉ ─┐
-                                                                    ├─ I2C (SDA 21, SCL 22) ─ ESP32 MASTER ─ Wi-Fi ─ MQTT ─ Node-RED (onglet TinyML)
-ESP32 « MAX30102 »  (esclave I2C 0x55) : MAX30102 → modèle POULS   ─┘                                       ↑↓
-                                                                                         ESP32 PILOTAGE (LED + bouton, MQTT direct, inchangé)
+```mermaid
+flowchart LR
+  subgraph ACC["ESP32 esclave accéléro (I2C 0x56)"]
+    MPU["MPU6050<br/>GPIO 25/26"] --> MA["Modèle activité<br/>repos / marche / effort_intense"]
+  end
+  subgraph PUL["ESP32 esclave pouls (I2C 0x55)"]
+    MAX["MAX30102 SEN0518<br/>GPIO 25/26"] --> MP["Modèle pouls<br/>repos / effort_modere / effort_intense"]
+  end
+  MA -- "I2C 21/22 : trame de 5 octets" --> M["ESP32 Master<br/>(ancien Diagnostic)"]
+  MP -- "I2C 21/22 : trame de 8 octets" --> M
+  M -- "Wi-Fi + MQTT : tinyml/activite, tinyml/pouls, tinyml/etat, principal/capteur, principal/statut" --> B["Broker Mosquitto<br/>Raspberry Pi 172.18.32.47:1883"]
+  B --> NR["Node-RED<br/>onglet partie 1 + onglet TinyML"]
+  NR --> D["Dashboard<br/>/dashboard/page1 et /dashboard/tinyml"]
+  NR -- "esp32/alarme, esp32/output" --> B
+  B -- "esp32/alarme" --> P["ESP32 Pilotage<br/>LED + bouton"]
+  P -- "esp32/button1" --> B
 ```
 
 | Carte | Rôle | Bus du capteur | Liaison avec le Master |
@@ -358,16 +369,17 @@ ESP32 « MAX30102 »  (esclave I2C 0x55) : MAX30102 → modèle POULS   ─┘  
 - **Masse commune obligatoire** entre toutes les cartes reliées en I2C.
 - Chaque esclave fait son inférence **dans sa boucle principale** et garde le dernier résultat en mémoire. Quand le Master l'interroge, il renvoie simplement ce résultat : la réponse I2C n'attend jamais un calcul.
 
-**Nouveaux topics MQTT prévus** (publiés par le Master) :
+**Topics MQTT publiés par le Master :**
 
-| Topic | Exemple de message |
-|---|---|
-| `tinyml/activite` | `{"classe":"marche","confiance":0.94,"temps_ms":6}` |
-| `tinyml/pouls` | `{"classe":"repos","confiance":0.99,"bpm":96,"spo2":98}` |
+| Topic | Exemple de message | Quand |
+|---|---|---|
+| `tinyml/activite` | `{"classe":"marche","confiance":0.94,"temps_ms":6,"anomalie":0.5}` | à chaque nouveau résultat (toutes les 0,5 s) |
+| `tinyml/pouls` | `{"classe":"repos","confiance":0.99,"bpm":96,"spo2":98,"temps_ms":1}` | à chaque nouvelle mesure, quand la fenêtre de 15 BPM est pleine |
+| `tinyml/etat` | `{"activite":"ok","pouls":"attente"}` (retenu) | quand l'état d'un modèle change, et toutes les 10 s |
+| `principal/capteur` | `{"bpm":96,"spo2":98,"temp":null,"valide":true}` | à chaque nouvelle mesure du pouls (format de la partie 1) |
+| `principal/statut` | `{"code":0,"message":"...","rssi":-60,"heap":...,"uptime":...}` (retenu) | quand le code change, et toutes les 30 s (format de la partie 1) |
 
-Les topics de la partie 1 (`principal/capteur`, `principal/statut`, `esp32/button1`, `esp32/alarme`, `esp32/output`) gardent le même format, pour que l'onglet Node-RED de la partie 1 continue de marcher sans modification.
-
-📸 **À AJOUTER :** le schéma d'architecture mis à jour (image), avec le bloc TinyML et les nouveaux topics.
+Les topics `principal/capteur` et `principal/statut` gardent **exactement le format de la partie 1** : l'onglet Node-RED de la partie 1 continue de marcher sans modification. La seule différence est la température, qui vaut `null`, car elle n'est plus transmise par l'esclave. L'onglet de la partie 1 gère déjà ce cas. Les topics du Pilotage (`esp32/button1`, `esp32/alarme`, `esp32/output`) ne changent pas.
 
 ---
 
@@ -653,7 +665,7 @@ Le code de l'ancien Nœud principal a été repris et complété :
 - **code d'erreur réel** (`ERR_SENSOR_READ` = 3 quand la mesure est invalide, sinon 0) au lieu d'une simulation ;
 - plus de `delay(4000)` : la boucle utilise `millis()`, ce qui laisse l'esclave I2C réactif ;
 - une **trame de 8 octets** pour le Master (tableau ci-dessous). L'octet 0 reste le code d'erreur, donc l'ancien Master qui ne lit qu'un octet continue de marcher ;
-- la fenêtre de 15 BPM se remplit en environ **60 s** avec le doigt bien posé. Dans le code actuel, une mesure n'est valide que si le BPM **et** la SpO2 sont valides ; après 3 mesures invalides de suite (doigt retiré), la fenêtre est vidée ;
+- la fenêtre de 15 BPM se remplit en environ **60 s** avec le doigt bien posé. Une mesure est valide dès que le **BPM** est valide, car la SpO2 vaut parfois −1 alors que le pouls est bon. Après 3 mesures invalides de suite (doigt retiré), la fenêtre est vidée et l'état interne du modèle est remis à zéro (`run_classifier_init()`) ;
 - au démarrage, le programme vérifie seulement que le capteur répond à l'adresse 0x57 sur GPIO 25/26, sans appeler `MAX30102.begin()`, car cet appel de la bibliothèque DFRobot posait problème avec ces broches. Si le capteur ne répond pas, il affiche `init fail!` en boucle.
 
 **Trame envoyée au Master (8 octets) :**
@@ -665,7 +677,7 @@ Le code de l'ancien Nœud principal a été repris et complété :
 | 2 | Classe : 0 = `repos`, 1 = `effort_modere`, 2 = `effort_intense`, 255 = pas de résultat (fenêtre pas encore pleine ou mesure invalide) |
 | 3 | Confiance en % (0 à 100) |
 | 4 | BPM (0 si mesure invalide) |
-| 5 | SpO2 en % (0 si mesure invalide) |
+| 5 | SpO2 en % (0 si la SpO2 n'est pas disponible) |
 | 6 | Temps d'inférence en ms |
 | 7 | Score d'anomalie × 10, plafonné à 255 (toujours 0 : le modèle pouls n'a plus de bloc d'anomalie) |
 
@@ -686,25 +698,52 @@ SpO2 = 98 %  |  BPM = 110  |  Temperature = 24.1 C  |  valide
 
 ### 17.4 Master
 
-**À COMPLÉTER** (en cours) : le Master lit les 5 octets de l'esclave 0x56 et les 8 octets de l'esclave 0x55 toutes les secondes, les convertit en JSON, publie sur `tinyml/activite` et `tinyml/pouls`, et garde l'affichage de diagnostic. Il peut aussi afficher l'état des deux modèles (bonus « état du modèle remonté au Nœud de diagnostic »).
+Code : [`esp32/master/master.ino`](https://github.com/ghjxwyz/Iot/blob/main/esp32/master/master.ino). Il reprend le code du Nœud de diagnostic de la partie 1 et lui ajoute le Wi-Fi et le MQTT.
+
+- **Lecture I2C** (maître sur GPIO 21/22, 100 kHz) : l'esclave activité (0x56, 5 octets) est lu 4 fois par seconde, l'esclave pouls (0x55, 8 octets) une fois par seconde. Grâce au **compteur** de chaque trame, le Master ne publie qu'un résultat **nouveau**.
+- **Trame de l'esclave activité** (`esclave_accelero.ino`) : [0] compteur, [1] classe (0 = `repos`, 1 = `marche`, 2 = `effort_intense`, 255 = pas encore de résultat), [2] confiance en %, [3] temps d'inférence en ms, [4] score d'anomalie × 10.
+- **Publication MQTT** : les cinq topics du tableau de la [section 13](#13-architecture-mise-à-jour). Le Last Will publie `{"code":-1,"message":"Master hors ligne"}` sur `principal/statut`.
+- **État des modèles** (bonus « état du modèle remonté au Nœud de diagnostic ») : pour chaque esclave, le Master calcule un état et le publie sur `tinyml/etat` :
+  - `ok` : le modèle tourne ;
+  - `attente` : pas encore de résultat ;
+  - `doigt` : mesure de pouls invalide ;
+  - `fige` : plus de nouveau résultat depuis 3 s (activité) ou 12 s (pouls) ;
+  - `absent` : l'esclave ne répond plus en I2C.
+- **Moniteur série** : toutes les 2 s, un bloc « DIAGNOSTIC (Master) » affiche l'état du réseau, puis, pour chaque esclave, son code d'erreur, sa mesure, la classe, la confiance et le temps d'inférence.
+- **Mot de passe Wi-Fi** : il n'est pas dans le dépôt. Il faut remplacer `MOT_DE_PASSE_WIFI` avant de téléverser.
+
+**À TESTER sur les cartes** : le code compile sans erreur de syntaxe, mais il n'a pas encore été essayé avec les deux esclaves branchés. 📸 **À AJOUTER :** capture du moniteur série du Master.
 
 ---
 
 ## 18. Intégration : MQTT, Node-RED et alarme
 
-**À COMPLÉTER** (en cours). Ce qui est prévu dans un **nouvel onglet « TinyML »** de Node-RED, sans toucher aux onglets de la partie 1 :
+Flow à importer : [`node-red/flow_tinyml.json`](https://github.com/ghjxwyz/Iot/blob/main/node-red/flow_tinyml.json). C'est un **nouvel onglet « TinyML »** et une **nouvelle page de dashboard** (`/dashboard/tinyml`). Les onglets de la partie 1 ne sont pas modifiés : le flow réutilise seulement le broker (« Broker Raspberry ») et la base du dashboard de la partie 1.
 
-- affichage de l'**activité** et du **niveau d'effort cardiaque**, avec leur **confiance** et un **historique** des dernières détections ;
-- **alarme** quand `effort_intense` est détecté au-dessus d'un seuil de confiance : affichée sur le dashboard et sur la **LED du Pilotage** (`esp32/alarme`) ;
-- **acquittement de l'alarme avec le bouton** du Pilotage (`esp32/button1`) ;
-- **règles croisées** entre les deux modèles, par exemple :
-  - activité `repos` + pouls `effort_intense` → « pouls élevé au repos » ;
-  - activité `marche` + pouls `effort_intense` → « effort mal toléré » ;
-  - activité `effort_intense` + pouls `repos` → incohérence, capteur probablement mal posé ;
-- **vote sur plusieurs fenêtres** (classe majoritaire sur les 5 derniers résultats) pour éviter les fausses alarmes lors des changements de mouvement ;
-- **journal des symptômes** (le patient signale une douleur ou un essoufflement) et **rapport de séance rédigé par un LLM**, avec des données anonymes et un résumé factuel qui ne remplace pas un avis médical.
+**Ce que montre la page TinyML :**
 
-📸 **À AJOUTER :** captures du flow de l'onglet TinyML et du dashboard avec l'alarme déclenchée. Le flow JSON mis à jour doit être déposé dans `node-red/` sur le dépôt.
+| Groupe | Contenu |
+|---|---|
+| 🏃 Activité | Dernier résultat (classe, confiance, temps en ms) et activité retenue après le vote |
+| ❤️ Effort cardiaque | Classe du modèle pouls, confiance, BPM et SpO2 |
+| 🚨 Alarme TinyML | État de l'alarme, interprétation des deux capteurs, curseur du seuil de confiance (80 % par défaut) |
+| 📈 Historique | Courbe des classes sur 10 min (0 = repos, 1 = marche / effort modéré, 2 = effort intense) et tableau des 20 derniers événements |
+| 🛠️ État des modèles | État de chaque modèle, remonté par le Master (`tinyml/etat`) |
+
+**Logique du flow :**
+- **Vote sur 5 résultats** (bonus) : la classe d'activité n'est retenue que si elle apparaît dans plus de la moitié des 5 derniers résultats, soit 2,5 s. Une seule fenêtre de transition ne déclenche donc pas d'alarme.
+- **Alarme** quand la classe critique `effort_intense` est détectée **au-dessus du seuil de confiance**, par l'accéléromètre (après le vote) ou par le modèle pouls. Elle s'affiche sur le dashboard, dans une notification, et fait clignoter la **LED du Pilotage** (`esp32/alarme` = `on`). La LED n'est commandée que lorsque l'état de l'alarme change.
+- **Acquittement** : un appui sur le **bouton du Pilotage** (`esp32/button1` = `down`) acquitte l'alarme et éteint la LED. L'alarme se réarme dès que la situation critique disparaît.
+- **Règles croisées** (fusion des deux capteurs, bonus) :
+  - activité `repos` + pouls `effort_intense` → alarme « pouls d'effort intense au repos » ;
+  - activité `marche` + pouls `effort_intense` → alarme « effort mal toléré » ;
+  - activité `effort_intense` + pouls `repos` → message « incohérence, capteur de pouls mal posé ? » (sans alarme).
+- **Données périmées** : une activité de plus de 5 s ou un pouls de plus de 20 s ne sont plus pris en compte.
+- **Tests sans les cartes** : des nœuds *inject* simulent chaque classe, le bouton et l'état des modèles. La logique des fonctions a été vérifiée avec ces scénarios en dehors de Node-RED.
+
+**Pas encore réalisé (perspectives) :** journal des symptômes saisi par le patient et rapport de séance rédigé par un LLM, avec des données anonymes et un résumé factuel qui ne remplace pas un avis médical.
+
+**À TESTER** : import du flow dans Node-RED, puis essai complet avec le Master et les deux esclaves. 📸 **À AJOUTER :** captures du flow de l'onglet TinyML et du dashboard avec l'alarme déclenchée, puis acquittée.
 
 ---
 
@@ -718,7 +757,8 @@ SpO2 = 98 %  |  BPM = 110  |  Temperature = 24.1 C  |  valide
 | Export : « Can only generate code for a single Keras block » | L'impulse contenait deux classifieurs (dense et CNN) | Captures du CNN conservées, puis CNN retiré de l'impulse avant l'export |
 | Sur la carte : `ERR: Would write outside feature buffer` (erreur −5) | Deux blocs de traitement restaient dans l'impulse (39 + 375 = 414 valeurs, alors que le dense en attend 39) | Bloc Raw data retiré, ré-entraînement, nouvel export |
 | Arduino : « Library … is already installed, but with a different version » | L'IDE refuse d'écraser une bibliothèque du même nom | Suppression du dossier dans `Documents\Arduino\libraries`, puis réinstallation |
-| Esclave MAX30102 : fenêtre qui se vide souvent | Une mesure est jugée invalide dès que la SpO2 vaut −1, même avec un BPM correct | Correctif proposé : valider la mesure sur le BPM seul (**pas encore appliqué** dans la version actuelle du code) |
+| Esclave MAX30102 : fenêtre qui se vide souvent | Une mesure est jugée invalide dès que la SpO2 vaut −1, même avec un BPM correct | Mesure validée sur le BPM seul, fenêtre et état du modèle remis à zéro quand le doigt est retiré (version du dépôt, **à téléverser** sur la carte) |
+| Esclave MAX30102 : `init fail!` en boucle | Le capteur ne répond pas à l'adresse 0x57 sur GPIO 25/26 (câblage), ou l'appel `MAX30102.begin()` de la bibliothèque posait problème avec ces broches | Simple test de présence du capteur au démarrage ; vérifier SDA → 25, SCL → 26, 3V3 et GND |
 | Enregistrements `effort_intense` plats à 0 pendant la course | Les fils du MPU6050 se débranchaient avec les secousses, et l'ESP32 n'envoyait plus de mesures | Enregistrements supprimés, montage fixé au poignet, puis nouveaux enregistrements |
 | Data forwarder connecté au projet du TP1 | Le forwarder garde en mémoire le dernier projet utilisé | Relance avec `edge-impulse-data-forwarder --clean`, puis choix de Rehab_Cardio |
 | Edge Impulse demande de « cloner » le projet pour entraîner | La page ouverte était la vue publique en lecture seule (`/live/` dans l'adresse) | Retour sur la vue d'édition `studio.edgeimpulse.com/studio/1185648` |
@@ -740,6 +780,7 @@ SpO2 = 98 %  |  BPM = 110  |  Temperature = 24.1 C  |  valide
 - **Le capteur au doigt ne mesure pas pendant l'effort** (le doigt bouge) : le pouls n'est lisible qu'au repos ou pendant la récupération, et la fenêtre de 60 s mélange alors des valeurs fortes et faibles.
 - **Détection d'anomalie inutilisable en l'état :** son seuil doit être réglé sur nos propres données.
 - **Validation optimiste :** les fenêtres qui se chevauchent rendent la validation trop facile ; seuls le test et l'essai en direct sont fiables.
+- **Un seul bouton pour deux onglets :** le bouton du Pilotage acquitte l'alarme TinyML, mais il active ou coupe aussi la surveillance de l'onglet de la partie 1, qui n'a pas été modifié. Les deux onglets commandent aussi la même LED (`esp32/alarme`).
 
 ---
 
@@ -754,7 +795,25 @@ SpO2 = 98 %  |  BPM = 110  |  Temperature = 24.1 C  |  valide
 7. **Exporter** en Arduino library (EON, int8), installer le zip, téléverser `esclave_accelero.ino` et `esclave_max30102.ino` en adaptant la ligne `#include <..._inferencing.h>`.
 8. **Master et Node-RED :** voir les sections 17.4 et 18.
 
-**Code à déposer sur le dépôt (À COMPLÉTER) :** `collecte_mpu6050.ino`, `esclave_accelero.ino`, `esclave_max30102.ino`, le code du Master, `convert_pamap2.py`, `convert_pamap2_pouls.py` et le flow Node-RED mis à jour.
+**Code de la partie 2 sur le dépôt :**
+
+```
+esp32/
+  collecte_mpu6050/collecte_mpu6050.ino   (collecte pour le Data forwarder, 62,5 Hz)
+  esclave_accelero/esclave_accelero.ino   (MPU6050 + modèle activité, esclave I2C 0x56)
+  esclave_max30102/esclave_max30102.ino   (MAX30102 + modèle pouls, esclave I2C 0x55)
+  master/master.ino                       (lit les deux esclaves, publie en MQTT)
+node-red/
+  flow_tinyml.json                        (onglet TinyML à importer dans Node-RED)
+```
+
+- [`collecte_mpu6050.ino`](https://github.com/ghjxwyz/Iot/blob/main/esp32/collecte_mpu6050/collecte_mpu6050.ino)
+- [`esclave_accelero.ino`](https://github.com/ghjxwyz/Iot/blob/main/esp32/esclave_accelero/esclave_accelero.ino)
+- [`esclave_max30102.ino`](https://github.com/ghjxwyz/Iot/blob/main/esp32/esclave_max30102/esclave_max30102.ino)
+- [`master.ino`](https://github.com/ghjxwyz/Iot/blob/main/esp32/master/master.ino)
+- [`flow_tinyml.json`](https://github.com/ghjxwyz/Iot/blob/main/node-red/flow_tinyml.json)
+
+**À COMPLÉTER :** les scripts Python `convert_pamap2.py` et `convert_pamap2_pouls.py`, à déposer dans un dossier `scripts/`. Les bibliothèques Arduino exportées par Edge Impulse ne sont pas sur le dépôt : elles se régénèrent depuis les projets Rehab_Cardio et Rehab_Pouls (*Deployment → Arduino library*).
 
 ---
 
