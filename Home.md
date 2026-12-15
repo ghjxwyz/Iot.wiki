@@ -342,7 +342,7 @@ Les deux modèles n'utilisent pas les mêmes noms de classes, car ils ne répond
 Après discussion avec l'enseignant, nous avons donné **un ESP32 à chaque capteur**. Chacun fait tourner son propre modèle, et un **Master** (l'ancien Nœud de diagnostic) les interroge en I2C, comme dans la partie 1.
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph ACC["ESP32 esclave accéléro (I2C 0x56)"]
     MPU["MPU6050<br/>GPIO 25/26"] --> MA["Modèle activité<br/>repos / marche / effort_intense"]
   end
@@ -351,7 +351,7 @@ flowchart LR
   end
   MA -- "I2C 21/22 : trame de 5 octets" --> M["ESP32 Master<br/>(ancien Diagnostic)"]
   MP -- "I2C 21/22 : trame de 8 octets" --> M
-  M -- "Wi-Fi + MQTT : tinyml/activite, tinyml/pouls, tinyml/etat, principal/capteur, principal/statut" --> B["Broker Mosquitto<br/>Raspberry Pi 172.18.32.47:1883"]
+  M -- "Wi-Fi + MQTT<br/>tinyml/* et principal/*" --> B["Broker Mosquitto<br/>Raspberry Pi 172.18.32.47:1883"]
   B --> NR["Node-RED<br/>onglet partie 1 + onglet TinyML"]
   NR --> D["Dashboard<br/>/dashboard/page1 et /dashboard/tinyml"]
   NR -- "esp32/alarme, esp32/output" --> B
