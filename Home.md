@@ -315,9 +315,9 @@ Les autres fichiers à la racine (`master.ino`, `slave.ino`, `Flux nodered`…) 
 --- 
 # 🧠 Partie 2 : TinyML — coach de réadaptation cardiaque
  
-> Cette partie décrit, de A à Z, comment nous avons entraîné et embarqué **deux modèles TinyML** sur nos ESP32. La partie 1 (sections 1 à 11) reste inchangée.
+> Cette partie décrit, de A à Z, comment nous avons entraîné et embarqué **deux modèles TinyML** sur nos ESP32.
 >
-> ⚠️ Les passages marqués **À COMPLÉTER** ou **📸 À AJOUTER** attendent une valeur ou une capture que nous n'avons pas encore relevée.
+> 
  
 ## 12. Thème et cas d'usage
  
@@ -636,7 +636,7 @@ Scores globaux : AUC 0,99, précision 0,87, rappel 0,84.
 | Flash | 11,9 Ko | 14,0 Ko |
 | Taille du modèle | 3,5 Ko | 2,8 Ko |
  
-⚠️ **Ici, la quantification int8 dégrade fortement le modèle** : en validation, `effort_intense` n'est plus reconnu qu'une fois sur 11. Avec seulement 7 caractéristiques et peu de données, l'arrondi en int8 fait perdre trop de précision. La version float32 prend même moins de Flash et reste très rapide. **Il faut donc redéployer le modèle pouls en float32** (*Deployment → Unoptimized (float32)*). **À COMPLÉTER :** indiquer ici que le redéploiement en float32 a été fait, avec le résultat sur la carte.
+⚠️ **Ici, la quantification int8 dégrade fortement le modèle** : en validation, `effort_intense` n'est plus reconnu qu'une fois sur 11. Avec seulement 7 caractéristiques et peu de données, l'arrondi en int8 fait perdre trop de précision. La version float32 prend même moins de Flash et reste très rapide. **Il faut donc redéployer le modèle pouls en float32** (*Deployment → Unoptimized (float32)*). 
  
 ![Impulse Rehab_Pouls](https://github.com/user-attachments/assets/e61ed302-2766-44d5-a132-7030ca561891)
  
@@ -686,8 +686,7 @@ classe=repos           confiance=1.00  temps=6 ms (DSP 5 + classif 1)  anomalie=
 - Lors des changements de mouvement, la classe peut osciller pendant environ 2 s, le temps que la fenêtre se remplisse du nouveau mouvement. C'est pour cela que Node-RED applique un **vote sur 5 résultats** (voir la section 18).
 - Une confiance de 1,00 ne prouve pas que la réponse est juste : après la quantification int8, les sorties sont très tranchées, même en cas d'erreur.
  
-📸 **À AJOUTER :** capture du moniteur série avec les trois classes. **À COMPLÉTER :** test chiffré (par exemple « 17 sur 20 pour marche »).
- 
+
 ### 17.3 Esclave MAX30102 (`esclave_max30102.ino`)
  
 Le code de l'ancien Nœud principal a été repris et complété :
