@@ -361,9 +361,9 @@ flowchart TB
  
 | Carte | Rôle | Bus du capteur | Liaison avec le Master |
 |---|---|---|---|
-| Esclave accéléro (nouvelle carte) | MPU6050 + inférence « activité » | 2e bus I2C : SDA GPIO 25, SCL GPIO 26 (MPU6050 en 0x68) | Esclave I2C **0x56** sur GPIO 21/22 |
-| Esclave MAX30102 (l'ancien Nœud principal) | MAX30102 + inférence « pouls » | 2e bus I2C : SDA GPIO 25, SCL GPIO 26 (capteur en 0x57) | Esclave I2C **0x55** sur GPIO 21/22 |
-| Master (l'ancien Nœud de diagnostic) | Lit les deux esclaves, publie en MQTT, garde l'affichage de diagnostic | — | Maître I2C sur GPIO 21/22 |
+| Esclave accéléro | MPU6050 + inférence « activité » | 2e bus I2C : SDA GPIO 25, SCL GPIO 26 | Esclave I2C **0x56** sur GPIO 21/22 |
+| Esclave MAX30102 | MAX30102 + inférence « pouls » | 2e bus I2C : SDA GPIO 25, SCL GPIO 26  | Esclave I2C **0x55** sur GPIO 21/22 |
+| Master | Lit les deux esclaves, publie en MQTT, garde l'affichage de diagnostic | — | Maître I2C sur GPIO 21/22 |
 | Pilotage | LED + bouton | — | MQTT direct, comme en partie 1 |
  
 - **Masse commune obligatoire** entre toutes les cartes reliées en I2C.
@@ -406,13 +406,13 @@ Les topics `principal/capteur` et `principal/statut` gardent **exactement le for
  
 ### 14.2 Nos propres enregistrements (accéléromètre)
  
-- **Capteur :** MPU6050 branché sur l'ESP32 accéléro, porté au poignet comme une montre, **toujours dans le même sens**.
-- **Programme de collecte :** `collecte_mpu6050.ino` lit l'accélération en m/s² (plage ±8 g) à **62,5 Hz** et l'envoie sur le port série au format `accX,accY,accZ`.
+- **Capteur :** MPU6050 branché sur l'ESP32 accéléro.
+- **Programme de collecte :** `collecte_mpu6050.ino` lit l'accélération en m/s² à **62,5 Hz** et l'envoie sur le port série au format `accX,accY,accZ`.
 - **Envoi vers Edge Impulse :** outil `edge-impulse-data-forwarder` (axes `accX,accY,accZ`, appareil `noeud_principal`).
 - **Protocole :** enregistrements de 10 s. `repos` : assise ou debout, bras immobile. `marche` : marche normale, bras qui se balance. `effort_intense` : course sur place.
 - **Quantité :** 11 enregistrements par classe (33 au total) : 8 par classe pour l'entraînement et 3 par classe placés dans le jeu de test.
 - **Quand :** le 7 décembre 2026 (3 premiers essais) et le 10 décembre 2026 (tous les autres).
-- **Qui :** une seule personne du groupe (**À COMPLÉTER** : prénom). Les enregistrements de test viennent donc de la même personne que ceux d'entraînement.
+- **Qui :** une seule personne du groupe. Les enregistrements de test viennent donc de la même personne que ceux d'entraînement.
  
 > Au repos, notre capteur donne environ accX = 10,4, accY = 0, accZ = 0,8 m/s² : la gravité est sur l'axe X. Dans PAMAP2, au repos, elle est répartie autrement (moyennes accX = −1,6, accY = 3,5, accZ = 5,1 m/s²), car le capteur n'est pas orienté de la même façon. C'est pour cela que nous avons ajouté nos propres enregistrements à l'entraînement (voir la section 15.2).
  
