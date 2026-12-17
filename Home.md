@@ -349,7 +349,7 @@ flowchart TB
     MAX["MAX30102 SEN0518<br/>GPIO 25/26"] --> MP["Modèle pouls<br/>repos / effort_modere / effort_intense"]
   end
   MA -- "I2C 21/22 : trame de 5 octets" --> M["ESP32 Master<br/>(ancien Diagnostic)"]
-  MP -- "I2C 21/22 : trame de 8 octets" --> M
+  MP -- "I2C 21/22 : trame de 6 octets" --> M
   M -- "Wi-Fi + MQTT<br/>tinyml/* et principal/*" --> B["Broker Mosquitto<br/>Raspberry Pi 172.18.32.47:1883"]
   B --> NR["Node-RED<br/>onglet partie 1 + onglet TinyML"]
   NR --> D["Dashboard<br/>/dashboard/page1 et /dashboard/tinyml"]
