@@ -594,38 +594,47 @@ Au total, 93,0 % des 2 100 fenêtres de test sont bien classées. Une fenêtre e
 ---
  
 ## 16. Modèle « pouls » (MAX30102)
- 
+
 Projet Edge Impulse : **Rehab_Pouls**.
- 
+
 **Pourquoi un modèle sur une série de BPM ?** Notre module DFRobot SEN0518 calcule lui-même le pouls et la SpO2 et ne donne **pas le signal PPG brut** : nous recevons seulement **un BPM toutes les 4 s environ**. Le modèle travaille donc sur une **fenêtre de 60 s (15 valeurs)** et reconnaît le niveau d'effort à partir de l'évolution du pouls.
- 
+
 | Bloc | Réglage |
 |---|---|
 | Time series data | Fenêtre **60 000 ms**, pas **8 000 ms**, **0,25 Hz**, zero-pad coché, axe `bpm` |
 | Traitement | **Flatten** : moyenne, minimum, maximum, RMS, écart-type, asymétrie (skewness) et aplatissement (kurtosis), soit **7 caractéristiques** (plus adapté qu'une FFT à un signal de 15 points) |
 | Apprentissage | **Classification** dense 20 → 10, 300 cycles, taux 0,0005, validation 20 % |
- 
-Données : 73 échantillons d'entraînement (584 fenêtres) et 15 échantillons de test (voir la section 14.3).
- 
-**Test sur 2 personnes jamais vues (sujets PAMAP2 107 et 108), en float32 :**
- 
-| Classe | Bien reconnu | Erreur principale |
+
+Données : 73 échantillons d'entraînement (584 fenêtres) et 15 échantillons de test (voir la section 14.3). **Toutes viennent de PAMAP2** (pouls mesuré par une ceinture thoracique) : nous n'avons pas enregistré notre propre pouls pour l'entraînement.
+
+**Test sur 2 sujets du dataset PAMAP2 (107 et 108), mis de côté et jamais vus pendant l'entraînement.** Les 15 échantillons de test (10 `repos`, 4 `effort_modere`, 1 `effort_intense`) font 2 minutes chacun, soit 8 fenêtres par échantillon et 120 fenêtres au total. Le test a été fait sur les deux versions du modèle :
+
+| Classe | float32 | int8 |
 |---|---|---|
-| `effort_intense` | **100 %** (1 seul enregistrement, 8 fenêtres) | aucune |
-| `repos` | 98,8 % | 1,3 % pris pour `effort_intense` |
-| `effort_modere` | 37,5 % | 46,9 % pris pour `repos`, 15,6 % incertains |
- 
-Scores globaux : AUC 0,99, précision 0,87, rappel 0,84.
- 
-**Analyse :** la classe critique est parfaitement reconnue. En revanche, le pouls seul distingue mal un effort modéré du repos : selon les personnes, un pouls de 100 peut correspondre aux deux. **C'est justement pour ça que Node-RED croise le pouls avec l'accéléromètre.**
- 
-**Un seul modèle pour le pouls :** l'enseignant nous a confirmé que la comparaison de deux modèles n'était demandée qu'une fois. Nous l'avons faite sur l'accéléromètre.
- 
+| `effort_intense` (**critique**) | **100 %** (1 seul enregistrement, 8 fenêtres) | 75 % (12,5 % pris pour `repos`, 12,5 % incertains) |
+| `repos` | 98,8 % (1,3 % pris pour `effort_intense`) | 100 % |
+| `effort_modere` | 37,5 % (46,9 % pris pour `repos`, 15,6 % incertains) | 25 % (62,5 % pris pour `repos`, 12,5 % incertains) |
+| **Accuracy globale** | **82,5 %** | 78,3 % |
+| AUC | 0,99 | 0,99 |
+| Précision pondérée | 0,87 | 0,86 |
+| Rappel pondéré | 0,84 | 0,82 |
+| F1 pondéré | 0,82 | 0,78 |
+
+Une fenêtre est « incertaine » quand la confiance du modèle est inférieure à 0,6.
+
+**Analyse :**
+- La classe critique `effort_intense` est parfaitement reconnue en float32. En int8, une fenêtre sur 8 est prise pour du `repos` : c'est une **alarme manquée**. L'échantillon est toutefois très petit (1 seul enregistrement).
+- Le pouls seul distingue mal un effort modéré du repos : selon les personnes, un pouls de 100 peut correspondre aux deux. **C'est justement pour ça que Node-RED croise le pouls avec l'accéléromètre.**
+- Les scores pondérés (AUC, précision, rappel) sont tirés vers le haut par la classe `repos`, qui est la plus nombreuse (environ 80 fenêtres sur 120).
+- **Test en direct sur la carte :** réalisé uniquement sur un membre du groupe, **au repos** (classe `repos` reconnue avec une confiance de 0,90 à 0,99). Les classes `effort_modere` et `effort_intense` n'ont pas été testées en direct.
+
+**Un seul modèle pour le pouls :** la comparaison de deux modèles a été faite sur l'accéléromètre (dense contre CNN 1D). On nous a indiqué qu'elle n'était pas obligatoire sur le second capteur, et nous avons manqué de temps.
+
 **Détection d'anomalie :** le GMM rejetait les sujets 107 et 108 comme « inconnus » (presque 100 % de fenêtres en anomalie), car le pouls de repos varie beaucoup d'une personne à l'autre. Le bloc a donc été retiré de l'impulse.
- 
+
 **int8 contre float32.** Validation sur 117 fenêtres. Performances estimées pour la cible ESP-EYE, moteur EON, classifieur seul :
- 
-| | float32 | int8 (déployé) |
+
+| | float32 | int8 |
 |---|---|---|
 | Précision (validation) | **87,2 %** | 79,5 % |
 | `effort_intense` bien reconnu | 7 sur 11 | **1 sur 11** |
@@ -635,27 +644,34 @@ Scores globaux : AUC 0,99, précision 0,87, rappel 0,84.
 | RAM | 1,3 Ko | 1,3 Ko |
 | Flash | 11,9 Ko | 14,0 Ko |
 | Taille du modèle | 3,5 Ko | 2,8 Ko |
- 
-⚠️ **Ici, la quantification int8 dégrade fortement le modèle** : en validation, `effort_intense` n'est plus reconnu qu'une fois sur 11. Avec seulement 7 caractéristiques et peu de données, l'arrondi en int8 fait perdre trop de précision. La version float32 prend même moins de Flash et reste très rapide. **Il faut donc redéployer le modèle pouls en float32** (*Deployment → Unoptimized (float32)*). 
- 
+
+ **Ici, la quantification int8 dégrade le modèle**, en validation comme au test : `effort_intense` n'est reconnu qu'une fois sur 11 en validation, et 75 % au test contre 100 % en float32. Avec seulement 7 caractéristiques et peu de données, l'arrondi en int8 fait perdre trop de précision. La version float32 prend même moins de Flash et reste très rapide. **Nous recommandons donc de déployer le modèle pouls en float32** (*Deployment → Unoptimized (float32)*).
+
+
+**État actuel : le modèle déployé sur la carte est encore l'int8. Le redéploiement en float32 reste à faire (limite).**
+
 ![Impulse Rehab_Pouls](https://github.com/user-attachments/assets/e61ed302-2766-44d5-a132-7030ca561891)
- 
+
 *Impulse Rehab_Pouls : fenêtre 60 s, pas 8 s, 0,25 Hz, puis Flatten et Classification.*
- 
+
 ![Feature explorer Rehab_Pouls](https://github.com/user-attachments/assets/3a8f8fd6-b5c1-47fe-a414-f0d28effbef1)
- 
+
 *Feature explorer (moyenne, minimum et maximum du BPM) : `effort_intense` (bleu) est à part, `effort_modere` et `repos` se mélangent.*
- 
+
 | int8 | float32 |
 |---|---|
 | ![Classifieur pouls int8](https://github.com/user-attachments/assets/ac546157-3d39-4e2e-871d-031fc3432a67) | ![Classifieur pouls float32](https://github.com/user-attachments/assets/631e07bb-30c7-46b8-ba67-9381dcec9c03) |
- 
+
 *Validation : 79,5 % en int8 contre 87,2 % en float32.*
- 
-![Model testing Rehab_Pouls](https://github.com/user-attachments/assets/216485c7-643e-4a3f-b7a8-418b03fe95fe)
- 
-*Test sur les sujets 107 et 108 (float32).*
- 
+
+| float32 | int8 |
+|---|---|
+| ![Model testing Rehab_Pouls float32](https://github.com/user-attachments/assets/216485c7-643e-4a3f-b7a8-418b03fe95fe) | ![Model testing Rehab_Pouls int8]
+<img width="840" height="907" alt="rsltint8pouls" src="https://github.com/user-attachments/assets/79943a12-2976-4e20-8aed-685fe0c5b79e" />
+
+
+*Test sur les sujets 107 et 108 : 82,5 % en float32 contre 78,3 % en int8.*
+
 ---
  
 ## 17. Déploiement sur les ESP32
