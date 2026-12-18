@@ -413,7 +413,6 @@ Les topics `principal/capteur` et `principal/statut` gardent **exactement le for
 - **Quand :** le 7 décembre 2026 (3 premiers essais) et le 10 décembre 2026 (tous les autres).
 - **Qui :** une seule personne du groupe. Les enregistrements de test viennent donc de la même personne que ceux d'entraînement.
 
-> Au repos, notre capteur donne environ accX = 10,4, accY = 0, accZ = 0,8 m/s² : la gravité est sur l'axe X. Dans PAMAP2, au repos, elle est répartie autrement (moyennes accX = −1,6, accY = 3,5, accZ = 5,1 m/s²), car le capteur n'est pas orienté de la même façon. C'est pour cela que nous avons ajouté nos propres enregistrements à l'entraînement (voir la section 15.2).
 
 ### 14.3 Préparation des données PAMAP2
 
@@ -534,10 +533,11 @@ Une fenêtre de 2 s contient 125 mesures × 3 axes = **375 valeurs**.
 Ici, la quantification int8 ne coûte rien en précision : elle rend l'inférence 3 fois plus rapide et divise la taille du modèle presque par deux. La Flash totale ne baisse pas, car le code de quantification s'ajoute. C'est la version int8 qui est déployée.
 
 **Analyse :**
-- Le dense est un peu plus précis, et il reçoit 10 fois moins de valeurs en entrée (39 contre 375).
+- Le dense est un peu plus précis (97,4 % contre 96,0 % en validation), et il reçoit 10 fois moins de valeurs en entrée (39 contre 375).
 - Le CNN ne donne **aucune fausse alarme** en validation, mais confond plus souvent `repos` et `marche`, ce qui est sans gravité ici (pas d'alarme).
 - Le CNN reçoit le signal brut : il doit apprendre seul ce que le bloc Spectral Analysis calcule pour le dense.
-- ⚠️ La validation tire des fenêtres au hasard parmi des fenêtres qui se chevauchent (pas de 200 ms) : ces chiffres sont **optimistes**. Le jeu de test, plus bas, est plus honnête.
+- **Choix final :** les deux modèles ont été entraînés et comparés dans Edge Impulse, mais **seul le dense est exporté et déployé sur la carte**. Edge Impulse ne peut générer le code que pour un seul classifieur par impulse (erreur « Can only generate code for a single Keras block »), donc le CNN a été retiré avant l'export (voir la [section 19](#19-difficultés-rencontrées-et-solutions)). Le dense a été préféré car il est un peu plus précis et plus léger.
+
 
 ![Classifieur Rehab_Cardio int8](https://github.com/user-attachments/assets/1d279ef8-b276-4bfb-8213-8e683c92535b)
 
@@ -578,11 +578,17 @@ Au total, 93,0 % des 2 100 fenêtres de test sont bien classées. Une fenêtre e
 - Sur PAMAP2, les alarmes manquées (`effort_intense` pris pour `repos`) passent de 21,3 % à 8,3 % par rapport au premier modèle.
 - La précision globale affichée par Edge Impulse (14,7 %) ne reflète pas le classifieur : le détecteur d'anomalie classe 84 % des fenêtres en « anomalie », et Edge Impulse les compte comme des erreurs (voir 15.5).
 
-| float32 | int8 (déployé) |
-|---|---|
-| ![Model testing Rehab_Cardio float32](https://github.com/user-attachments/assets/10421229-c8bc-4cae-880d-7cdf87fe1882) | ![Model testing Rehab_Cardio int8]
-<img width="818" height="897" alt="int8axce" src="https://github.com/user-attachments/assets/72e9ab64-e5c8-41ac-8295-ba886efb51b4" />
- |
+<table>
+<tr>
+<th align="center">float32</th>
+<th align="center">int8 (déployé)</th>
+</tr>
+<tr>
+<td><img width="450" alt="32pouls" src="https://github.com/user-attachments/assets/f45fcd53-fe5d-4499-9d73-7e2cecabdb72" />
+</td>
+<td><img width="450" alt="Model testing Rehab_Cardio int8" src="https://github.com/user-attachments/assets/72e9ab64-e5c8-41ac-8295-ba886efb51b4" /></td>
+</tr>
+</table>
 
 *Matrice de test brute d'Edge Impulse, en float32 puis en int8. La colonne ANOMALY contient les fenêtres rejetées par le GMM (84 % en float32), d'où la faible précision affichée (voir 15.5). Les résultats sans le détecteur sont dans le tableau ci-dessus.*
 
@@ -766,7 +772,8 @@ Code : [`esp32/master/master.ino`](https://github.com/ghjxwyz/Iot/blob/main/esp3
 - **Moniteur série** : toutes les 2 s, un bloc « DIAGNOSTIC (Master) » affiche l'état du réseau, puis, pour chaque esclave, son code d'erreur, sa mesure, la classe, la confiance et le temps d'inférence.
 - **Mot de passe Wi-Fi** : il n'est pas dans le dépôt. Il faut remplacer `MOT_DE_PASSE_WIFI` avant de téléverser.
  
-**Résultat :** avec le Master et les esclaves branchés, les résultats arrivent en direct sur le dashboard TinyML (activité retenue, confiance, mesure du pouls) et l'état de chaque modèle s'affiche (voir la section 18). 📸 **À AJOUTER :** capture du moniteur série du Master.
+**Résultat :** avec le Master et les esclaves branchés, les résultats arrivent en direct sur le dashboard TinyML (activité retenue, confiance, mesure du pouls) et l'état de chaque modèle s'affiche (voir la section 18).
+Capture du moniteur série du Master.
  
 ---
  
