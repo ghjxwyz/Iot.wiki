@@ -890,7 +890,7 @@ Node-RED tourne maintenant **sur la Raspberry**, à côté du broker : le dashbo
 4. **Enregistrer ses propres données** : brancher le MPU6050 sur GPIO 25/26, téléverser `collecte_mpu6050.ino`, fermer le moniteur série, lancer `edge-impulse-data-forwarder`, puis *Data acquisition → Record new data* (10 s, label exact).
 5. **Créer les impulses** (réglages des sections 15.1 et 16), générer les caractéristiques, entraîner, puis tester avec *Model testing → Classify all*.
 6. **Garder un seul classifieur et un seul bloc de traitement par impulse** avant l'export.
-7. **Exporter** en Arduino library (EON, int8 ; float32 pour le pouls), installer le zip, téléverser `esclave_accelero.ino` et `esclave_max30102.ino` en adaptant la ligne `#include <..._inferencing.h>`.
+7. **Exporter** en Arduino library (EON, int8 ; float32 conseillé pour le pouls, voir la section 16), installer le zip, téléverser `esclave_accelero.ino` et `esclave_max30102.ino` en adaptant la ligne `#include <..._inferencing.h>`.
 8. **Master et Node-RED :** téléverser `master.ino` (en renseignant le mot de passe Wi-Fi), importer `flow_tinyml.json`, renseigner les clés d'API du rapport dans les variables d'environnement de Node-RED (voir les sections 17.4 et 18).
  
 **Code de la partie 2 sur le dépôt :**
@@ -903,9 +903,6 @@ esp32/
   master/master.ino                       (lit les deux esclaves, publie en MQTT)
 node-red/
   flow_tinyml.json                        (onglet TinyML à importer dans Node-RED)
-scripts/
-  convert_pamap2.py                       (PAMAP2 accéléromètre vers CSV Edge Impulse)
-  convert_pamap2_pouls.py                 (PAMAP2 pouls vers CSV Edge Impulse)
 ```
  
 - [`collecte_mpu6050.ino`](https://github.com/ghjxwyz/Iot/blob/main/esp32/collecte_mpu6050/collecte_mpu6050.ino)
@@ -913,8 +910,6 @@ scripts/
 - [`esclave_max30102.ino`](https://github.com/ghjxwyz/Iot/blob/main/esp32/esclave_max30102/esclave_max30102.ino)
 - [`master.ino`](https://github.com/ghjxwyz/Iot/blob/main/esp32/master/master.ino)
 - [`flow_tinyml.json`](https://github.com/ghjxwyz/Iot/blob/main/node-red/flow_tinyml.json)
-- [`convert_pamap2.py`](https://github.com/ghjxwyz/Iot/blob/main/scripts/convert_pamap2.py)
-- [`convert_pamap2_pouls.py`](https://github.com/ghjxwyz/Iot/blob/main/scripts/convert_pamap2_pouls.py)
  
 Les bibliothèques Arduino exportées par Edge Impulse ne sont pas sur le dépôt : elles se régénèrent depuis les projets Rehab_Cardio et Rehab_Pouls (*Deployment → Arduino library*).
  
