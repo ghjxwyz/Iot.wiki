@@ -772,8 +772,7 @@ Code : [`esp32/master/master.ino`](https://github.com/ghjxwyz/Iot/blob/main/esp3
 - **Mot de passe Wi-Fi** : il n'est pas dans le dépôt. Il faut remplacer `MOT_DE_PASSE_WIFI` avant de téléverser.
  
 **Résultat :** avec le Master et les esclaves branchés, les résultats arrivent en direct sur le dashboard TinyML (activité retenue, confiance, mesure du pouls) et l'état de chaque modèle s'affiche (voir la section 18).
-Capture du moniteur série du Master.
- 
+
 ---
  
 ## 18. Intégration : MQTT, Node-RED et alarme
