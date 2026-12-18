@@ -337,9 +337,9 @@ Les deux modèles n'utilisent pas les mêmes noms de classes, car ils ne répond
 ---
  
 ## 13. Architecture mise à jour
- 
+
 Après discussion avec l'enseignant, nous avons donné **un ESP32 à chaque capteur**. Chacun fait tourner son propre modèle, et un **Master** (l'ancien Nœud de diagnostic) les interroge en I2C, comme dans la partie 1.
- 
+
 ```mermaid
 flowchart TB
   subgraph ACC["ESP32 esclave accéléro (I2C 0x56)"]
@@ -349,28 +349,27 @@ flowchart TB
     MAX["MAX30102 SEN0518<br/>GPIO 25/26"] --> MP["Modèle pouls<br/>repos / effort_modere / effort_intense"]
   end
   MA -- "I2C 21/22 : trame de 5 octets" --> M["ESP32 Master<br/>(ancien Diagnostic)"]
-  MP -- "I2C 21/22 : trame de 6 octets" --> M
+  MP -- "I2C 21/22 : trame de 8 octets" --> M
   M -- "Wi-Fi + MQTT<br/>tinyml/* et principal/*" --> B["Broker Mosquitto<br/>Raspberry Pi 172.18.32.47:1883"]
   B --> NR["Node-RED<br/>onglet partie 1 + onglet TinyML"]
   NR --> D["Dashboard<br/>/dashboard/page1 et /dashboard/tinyml"]
-  NR -- "esp32/alarme_tinyml" --> B
-  B -- "alarme" --> P["ESP32 Pilotage<br/>LED + bouton"]
-  P -- "esp32/button1" --> B
+  P["ESP32 Pilotage<br/>bouton"] -- "esp32/button1" --> B
   NR -- "données agrégées et anonymes" --> L["API LLM<br/>Gemini, Groq en secours"]
 ```
- 
+
 | Carte | Rôle | Bus du capteur | Liaison avec le Master |
 |---|---|---|---|
-| Esclave accéléro | MPU6050 + inférence « activité » | 2e bus I2C : SDA GPIO 25, SCL GPIO 26 | Esclave I2C **0x56** sur GPIO 21/22 |
-| Esclave MAX30102 | MAX30102 + inférence « pouls » | 2e bus I2C : SDA GPIO 25, SCL GPIO 26  | Esclave I2C **0x55** sur GPIO 21/22 |
-| Master | Lit les deux esclaves, publie en MQTT, garde l'affichage de diagnostic | — | Maître I2C sur GPIO 21/22 |
-| Pilotage | LED + bouton | — | MQTT direct, comme en partie 1 |
- 
+| Esclave accéléro (nouvelle carte) | MPU6050 + inférence « activité » | 2e bus I2C : SDA GPIO 25, SCL GPIO 26 (MPU6050 en 0x68) | Esclave I2C **0x56** sur GPIO 21/22 |
+| Esclave MAX30102 (l'ancien Nœud principal) | MAX30102 + inférence « pouls » | 2e bus I2C : SDA GPIO 25, SCL GPIO 26 (capteur en 0x57) | Esclave I2C **0x55** sur GPIO 21/22 |
+| Master (l'ancien Nœud de diagnostic) | Lit les deux esclaves, publie en MQTT, garde l'affichage de diagnostic | — | Maître I2C sur GPIO 21/22 |
+| Pilotage | Bouton d'acquittement de l'alarme | — | MQTT direct, comme en partie 1 |
+
 - **Masse commune obligatoire** entre toutes les cartes reliées en I2C.
 - Chaque esclave fait son inférence **dans sa boucle principale** et garde le dernier résultat en mémoire. Quand le Master l'interroge, il renvoie simplement ce résultat : la réponse I2C n'attend jamais un calcul.
- 
+- **L'alarme TinyML s'affiche sur le dashboard** (bandeau et fenêtre d'alerte). Il n'y a pas d'alarme par LED pour la partie TinyML.
+
 **Topics MQTT publiés par le Master :**
- 
+
 | Topic | Exemple de message | Quand |
 |---|---|---|
 | `tinyml/activite` | `{"classe":"marche","confiance":0.94,"temps_ms":6,"anomalie":0.5}` | à chaque nouveau résultat (toutes les 0,5 s) |
@@ -378,11 +377,11 @@ flowchart TB
 | `tinyml/etat` | `{"activite":"ok","pouls":"attente"}` (retenu) | quand l'état d'un modèle change, et toutes les 10 s |
 | `principal/capteur` | `{"bpm":96,"spo2":98,"temp":null,"valide":true}` | à chaque nouvelle mesure du pouls (format de la partie 1) |
 | `principal/statut` | `{"code":0,"message":"...","rssi":-60,"heap":...,"uptime":...}` (retenu) | quand le code change, et toutes les 30 s (format de la partie 1) |
- 
+
 Les topics `principal/capteur` et `principal/statut` gardent **exactement le format de la partie 1** : l'onglet Node-RED de la partie 1 continue de marcher sans modification. La seule différence est la température, qui vaut `null`, car elle n'est plus transmise par l'esclave. L'onglet de la partie 1 gère déjà ce cas.
- 
-**Topics utilisés côté Pilotage :** `esp32/button1` (bouton, publié par le Pilotage) et `esp32/alarme_tinyml` (commande de la LED d'alarme TinyML, publiée par Node-RED). Les topics `esp32/alarme` et `esp32/output` de la partie 1 ne changent pas.
- 
+
+**Topic utilisé côté Pilotage :** `esp32/button1` (bouton, publié par le Pilotage). Les topics `esp32/alarme` et `esp32/output` de la partie 1 ne changent pas.
+
 ---
  ## 14. Origine des données
 
@@ -795,8 +794,7 @@ Flow à importer : [`node-red/flow_tinyml.json`](https://github.com/ghjxwyz/Iot/
  
 **Logique du flow :**
 - **Vote sur 5 résultats** (bonus) : la classe d'activité n'est retenue que si elle apparaît dans plus de la moitié des 5 derniers résultats, soit 2,5 s. Une seule fenêtre de transition ne déclenche donc pas d'alarme.
-- **Alarme** quand la classe critique `effort_intense` est détectée **au-dessus du seuil de confiance**, par l'accéléromètre (après le vote) ou par le modèle pouls. Elle s'affiche sur le dashboard (bandeau et fenêtre d'alerte) et fait clignoter la **LED du Pilotage** (commande publiée sur `esp32/alarme_tinyml`). La LED n'est commandée que lorsque l'état de l'alarme change.
-- **Acquittement** : un **double appui sur le bouton du Pilotage** (`esp32/button1`) ou le bouton « Acquitter depuis le dashboard » acquitte l'alarme et éteint la LED. L'alarme se réarme dès que la situation critique disparaît.
+
 - **Règles croisées** (fusion des deux capteurs, bonus) :
   - activité `repos` + pouls `effort_intense` → alarme « pouls d'effort intense au repos » ;
   - activité `marche` + pouls `effort_intense` → alarme « effort mal toléré » ;
@@ -815,7 +813,7 @@ Flow à importer : [`node-red/flow_tinyml.json`](https://github.com/ghjxwyz/Iot/
 - Le rapport est affiché sur le dashboard et enregistré dans `rapports_seance.md`. Le bouton « Nouvelle séance » remet les statistiques à zéro.
 - Le rapport est généré automatiquement : il doit être relu (il peut contenir des champs vides, par exemple « activité inconnue : absente », ou des moyennes calculées sur très peu de mesures).
  
-📸 **À AJOUTER :** captures du flow de l'onglet TinyML (activité, pouls, alarme, historique, symptômes, rapport), du dashboard avec l'alarme déclenchée puis acquittée, de la LED du Pilotage allumée, et d'un rapport de séance.
+
  
 ---
  
