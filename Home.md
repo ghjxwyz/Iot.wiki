@@ -724,7 +724,7 @@ Le code de l'ancien Nœud principal a été repris et complété :
 - **code d'erreur réel** (`ERR_SENSOR_READ` = 3 quand la mesure est invalide, sinon 0) au lieu d'une simulation ;
 - plus de `delay(4000)` : la boucle utilise `millis()`, ce qui laisse l'esclave I2C réactif ;
 - une **trame de 8 octets** pour le Master (tableau ci-dessous). L'octet 0 reste le code d'erreur, donc l'ancien Master qui ne lit qu'un octet continue de marcher ;
-- la fenêtre de 15 BPM se remplit en environ **60 s** avec le doigt bien posé. Une mesure est valide dès que le **BPM** est valide, car la SpO2 vaut parfois −1 alors que le pouls est bon. Après 3 mesures invalides de suite (doigt retiré), la fenêtre est vidée et l'état interne du modèle est remis à zéro (`run_classifier_init()`) ;
+- la fenêtre de 15 BPM se remplit en environ **60 s** avec le doigt bien posé. Une mesure n'est valide que si le **BPM et la SpO2** sont valides. Après 3 mesures invalides de suite (doigt retiré), la fenêtre est vidée ;
 - au démarrage, le programme vérifie seulement que le capteur répond à l'adresse 0x57 sur GPIO 25/26, sans appeler `MAX30102.begin()`, car cet appel de la bibliothèque DFRobot posait problème avec ces broches. Si le capteur ne répond pas, il affiche `init fail!` en boucle.
  
 **Trame envoyée au Master (8 octets) :**
@@ -753,7 +753,6 @@ SpO2 = 98 %  |  BPM = 110  |  Temperature = 24.1 C  |  valide
  
 - **5 ms** à la première inférence, puis « 0 ms » : le temps est arrondi à la milliseconde, donc c'est **moins d'une milliseconde** (15 valeurs seulement à traiter).
 - Classe `repos` avec une confiance de 0,90 à 0,99 pour un pouls de 86 à 110 bpm, au repos : c'est la bonne réponse.
-- **À COMPLÉTER :** test des classes `effort_modere` et `effort_intense` en récupération après un effort.
  
 ### 17.4 Master
  
@@ -852,7 +851,7 @@ Node-RED tourne maintenant **sur la Raspberry**, à côté du broker : le dashbo
 | Export : « Can only generate code for a single Keras block » | L'impulse contenait deux classifieurs (dense et CNN) | Captures du CNN conservées, puis CNN retiré de l'impulse avant l'export |
 | Sur la carte : `ERR: Would write outside feature buffer` (erreur −5) | Deux blocs de traitement restaient dans l'impulse (39 + 375 = 414 valeurs, alors que le dense en attend 39) | Bloc Raw data retiré, ré-entraînement, nouvel export |
 | Arduino : « Library … is already installed, but with a different version » | L'IDE refuse d'écraser une bibliothèque du même nom | Suppression du dossier dans `Documents\Arduino\libraries`, puis réinstallation |
-| Esclave MAX30102 : fenêtre qui se vide souvent | Une mesure est jugée invalide dès que la SpO2 vaut −1, même avec un BPM correct | Mesure validée sur le BPM seul, fenêtre et état du modèle remis à zéro quand le doigt est retiré |
+| Esclave MAX30102 : fenêtre qui se vide souvent | Une mesure est jugée invalide dès que la SpO2 vaut −1, même avec un BPM correct | Pas encore corrigé : il faudrait valider la mesure sur le BPM seul (voir la section 20) |
 | Esclave MAX30102 : `init fail!` en boucle | Le capteur ne répond pas à l'adresse 0x57 sur GPIO 25/26 (câblage), ou l'appel `MAX30102.begin()` de la bibliothèque posait problème avec ces broches | Simple test de présence du capteur au démarrage ; vérifier SDA → 25, SCL → 26, 3V3 et GND |
 | Enregistrements `effort_intense` plats à 0 pendant la course | Les fils du MPU6050 se débranchaient avec les secousses, et l'ESP32 n'envoyait plus de mesures | Enregistrements supprimés, montage fixé au poignet, puis nouveaux enregistrements |
 | Data forwarder connecté au projet du TP1 | Le forwarder garde en mémoire le dernier projet utilisé | Relance avec `edge-impulse-data-forwarder --clean`, puis choix de Rehab_Cardio |
@@ -873,7 +872,7 @@ Node-RED tourne maintenant **sur la Raspberry**, à côté du broker : le dashbo
 - **Modèle pouls en int8 :** la version quantifiée reconnaît mal `effort_intense` (voir la section 16) ; la version float32 est celle à déployer.
 - **Peu de données d'effort pour le pouls :** 9 échantillons `effort_intense` à l'entraînement et 1 seul au test.
 - **Pouls :** PAMAP2 mesure le pouls avec une **ceinture thoracique**, alors que notre MAX30102 est **optique, au doigt**, et ne donne qu'une valeur toutes les 4 s. Les classes du pouls sont définies par l'**activité**, pas par le pouls lui-même : le modèle reconnaît mal l'effort modéré.
-- **Le capteur au doigt ne mesure pas pendant l'effort** (le doigt bouge) : le pouls n'est lisible qu'au repos ou pendant la récupération, et la fenêtre de 60 s mélange alors des valeurs fortes et faibles. La SpO2 vaut parfois −1 (non calculable).
+- **Le capteur au doigt ne mesure pas pendant l'effort** (le doigt bouge) : le pouls n'est lisible qu'au repos ou pendant la récupération, et la fenêtre de 60 s mélange alors des valeurs fortes et faibles. La SpO2 vaut parfois −1 (non calculable) : la mesure est alors rejetée, même si le BPM est bon, et le pouls s'affiche moins souvent.
 - **Détection d'anomalie inutilisable en l'état :** son seuil doit être réglé sur nos propres données.
 - **Validation optimiste :** les fenêtres qui se chevauchent rendent la validation trop facile ; seuls le test et l'essai en direct sont fiables.
 - **Rapport LLM :** texte généré automatiquement, à relire ; il peut contenir des champs vides ou des moyennes calculées sur très peu de mesures. Il ne constitue pas un avis médical. Les données envoyées sont agrégées et anonymisées, mais elles restent des données de santé : un déploiement réel demanderait un cadre adapté (consentement, hébergement).
