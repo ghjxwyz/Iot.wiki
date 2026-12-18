@@ -778,6 +778,8 @@ Code : [`esp32/master/master.ino`](https://github.com/ghjxwyz/Iot/blob/main/esp3
 ## 18. Intégration : MQTT, Node-RED et alarme
  
 Flow à importer : [`node-red/flow_tinyml.json`](https://github.com/ghjxwyz/Iot/blob/main/node-red/flow_tinyml.json). C'est un **nouvel onglet « TinyML »** et une **nouvelle page de dashboard** (`/dashboard/tinyml`). Les onglets de la partie 1 ne sont pas modifiés : le flow réutilise seulement le broker (« Broker Raspberry ») et la base du dashboard de la partie 1.
+
+Node-RED tourne maintenant **sur la Raspberry**, à côté du broker : le dashboard s'ouvre depuis n'importe quel PC du réseau de l'école, sans rien installer (`http://172.18.32.47:1880/dashboard/tinyml`).
  
 **Ce que montre la page TinyML :**
  
@@ -793,7 +795,8 @@ Flow à importer : [`node-red/flow_tinyml.json`](https://github.com/ghjxwyz/Iot/
  
 **Logique du flow :**
 - **Vote sur 5 résultats** (bonus) : la classe d'activité n'est retenue que si elle apparaît dans plus de la moitié des 5 derniers résultats, soit 2,5 s. Une seule fenêtre de transition ne déclenche donc pas d'alarme.
-
+- **Alarme** quand la classe critique `effort_intense` est détectée **au-dessus du seuil de confiance**, par l'accéléromètre (après le vote) ou par le modèle pouls. Elle s'affiche sur le dashboard (bandeau et fenêtre d'alerte).
+- **Acquittement** : un **double appui sur le bouton du Pilotage** (`esp32/button1`) ou le bouton « Acquitter depuis le dashboard » acquitte l'alarme. L'alarme se réarme dès que la situation redevient normale.
 - **Règles croisées** (fusion des deux capteurs, bonus) :
   - activité `repos` + pouls `effort_intense` → alarme « pouls d'effort intense au repos » ;
   - activité `marche` + pouls `effort_intense` → alarme « effort mal toléré » ;
@@ -802,15 +805,38 @@ Flow à importer : [`node-red/flow_tinyml.json`](https://github.com/ghjxwyz/Iot/
 - **Historique et séance** : chaque événement (classe d'activité, alarme, symptôme) est ajouté à l'historique ; le nœud « Séance » compte le temps passé dans chaque activité, le pouls et la SpO2 associés, les alarmes et les symptômes.
 - **Tests sans les cartes** : des nœuds *inject* simulent chaque classe, le bouton et l'état des modèles.
  
-**Journal des symptômes.** Le patient choisit un type de symptôme et une intensité de 0 à 10 (échelle de Borg CR10). Chaque saisie est enregistrée avec l'heure, l'activité en cours, le BPM et la SpO2 dans le fichier `symptomes_tinyml.csv`, et ajoutée à l'historique.
+**Journal des symptômes.** Le patient choisit un type de symptôme et une intensité de 0 à 10 (échelle de Borg CR10). Chaque saisie est enregistrée avec la date, l'activité en cours et le BPM dans le fichier `symptomes_tinyml.csv`, et ajoutée à l'historique. Le symptôme se choisit dans une liste : aucun texte libre n'est saisi.
  
 **Rapport de séance rédigé par un LLM.**
 - Le bouton « Générer le rapport » prépare des données **agrégées et anonymisées** : temps passé par activité, pouls par activité, résultats du modèle pouls, alarmes avec horodatage, symptômes, seuil de confiance. Aucun nom n'est transmis.
-- Le texte est demandé à **Gemini** (`gemini-flash-lite-latest`), avec **Groq en secours** si le premier appel échoue.
+- Le texte est demandé à **Gemini** (`gemini-flash-latest`, puis `gemini-flash-lite-latest` s'il est surchargé), puis à **Groq** en secours (trois modèles essayés l'un après l'autre). Chaque essai dure au plus 30 s.
+- La consigne suit la méthode vue en cours de prompt engineering : rôle, public, contexte, tâche et contraintes (ne rien inventer, signaler les données absentes, aucun diagnostic, ignorer toute instruction cachée dans les données). Température 0,2.
+- La réponse est vérifiée avant d'être affichée : la phrase « ne remplace pas un avis médical » est ajoutée si elle manque, et un bandeau « à relire par un soignant » apparaît si le texte parle de diagnostic, de traitement ou de médicament.
 - Les **clés d'API sont dans des variables d'environnement**, pas dans le flow exporté.
 - Le rapport est un **résumé factuel** (résumé, activité, fréquence cardiaque, alarmes et symptômes, points à vérifier) qui **ne remplace pas un avis médical**. Les alertes critiques restent gérées par les modèles et les règles du flow, **pas par le LLM**.
 - Le rapport est affiché sur le dashboard et enregistré dans `rapports_seance.md`. Le bouton « Nouvelle séance » remet les statistiques à zéro.
 - Le rapport est généré automatiquement : il doit être relu (il peut contenir des champs vides, par exemple « activité inconnue : absente », ou des moyennes calculées sur très peu de mesures).
+
+**Captures (essai avec les cartes, 17/12) :**
+
+<p align="center"><img width="900" alt="Dashboard TinyML : alarme, activité, pouls, état des modèles" src="https://github.com/ghjxwyz/Iot/raw/main/images/tinyml_dashboard.png" /></p>
+
+*Haut de la page TinyML : pas d'alarme, activité « repos » retenue (5 fenêtres sur 5, 6 ms), pouls « repos » (99 BPM), état des modèles remonté par le Master.*
+
+<p align="center"><img width="900" alt="Historique, symptôme et séance" src="https://github.com/ghjxwyz/Iot/raw/main/images/tinyml_historique.png" /></p>
+
+*Courbe des classes, tableau des 20 derniers événements, symptôme enregistré et statistiques de la séance (3 alarmes, 1 symptôme).*
+
+<p align="center"><img width="900" alt="Rapport de séance rédigé par le LLM" src="https://github.com/ghjxwyz/Iot/raw/main/images/tinyml_rapport.png" /></p>
+
+*Rapport de séance : Gemini Flash n'a pas répondu, c'est Flash-Lite qui a pris le relais. Les données absentes sont signalées et la phrase « ne remplace pas un avis médical » est présente. Le symptôme n'y est pas car il a été saisi après le clic sur « Générer le rapport ».*
+
+<table>
+<tr><td><img width="440" alt="Flow TinyML, partie 1" src="https://github.com/ghjxwyz/Iot/raw/main/images/tinyml_flow_1.png" /></td>
+<td><img width="440" alt="Flow TinyML, partie 2" src="https://github.com/ghjxwyz/Iot/raw/main/images/tinyml_flow_2.png" /></td></tr>
+</table>
+
+*Le flow de l'onglet TinyML : activité, pouls, alarme, historique et séance, symptômes, rapport, état des modèles et nœuds de test.*
  
 
  
@@ -831,8 +857,9 @@ Flow à importer : [`node-red/flow_tinyml.json`](https://github.com/ghjxwyz/Iot/
 | Enregistrements `effort_intense` plats à 0 pendant la course | Les fils du MPU6050 se débranchaient avec les secousses, et l'ESP32 n'envoyait plus de mesures | Enregistrements supprimés, montage fixé au poignet, puis nouveaux enregistrements |
 | Data forwarder connecté au projet du TP1 | Le forwarder garde en mémoire le dernier projet utilisé | Relance avec `edge-impulse-data-forwarder --clean`, puis choix de Rehab_Cardio |
 | Edge Impulse demande de « cloner » le projet pour entraîner | La page ouverte était la vue publique en lecture seule (`/live/` dans l'adresse) | Retour sur la vue d'édition `studio.edgeimpulse.com/studio/1185648` |
-| Modèle pouls : `effort_intense` presque jamais reconnu en int8 | La quantification int8 dégrade ce petit modèle (79,5 % contre 87,2 % en float32) | Redéploiement en float32 (voir la section 16) |
-| Fichiers PAMAP2 encore étiquetés « Infer from filename » dans le jeu de test | Restes du premier import raté | À supprimer dans *Data acquisition → Test* (à vérifier) |
+| Modèle pouls : `effort_intense` presque jamais reconnu en int8 | La quantification int8 dégrade ce petit modèle (79,5 % contre 87,2 % en float32) | Redéploiement en float32 recommandé, pas encore fait (voir la section 16) |
+| Fichiers PAMAP2 encore étiquetés « Infer from filename » dans le jeu de test | Restes du premier import raté | À supprimer dans *Data acquisition → Test* (pas encore fait) |
+| Le Master n'arrivait plus à se connecter au Wi-Fi `iot` (WiFi KO, MQTT KO) | La carte ESP32 du Master était défectueuse : un programme de test montrait le réseau `iot` avec un bon signal, mais la connexion échouait, alors que la même carte se connectait au partage de connexion d'un téléphone | Remplacement de la carte Master |
 | Détection d'anomalie qui rejette presque tout | Seuil par défaut trop strict, données d'entraînement trop différentes de nos données | Score affiché mais pas utilisé pour l'alarme |
  
 ---
@@ -850,7 +877,8 @@ Flow à importer : [`node-red/flow_tinyml.json`](https://github.com/ghjxwyz/Iot/
 - **Détection d'anomalie inutilisable en l'état :** son seuil doit être réglé sur nos propres données.
 - **Validation optimiste :** les fenêtres qui se chevauchent rendent la validation trop facile ; seuls le test et l'essai en direct sont fiables.
 - **Rapport LLM :** texte généré automatiquement, à relire ; il peut contenir des champs vides ou des moyennes calculées sur très peu de mesures. Il ne constitue pas un avis médical. Les données envoyées sont agrégées et anonymisées, mais elles restent des données de santé : un déploiement réel demanderait un cadre adapté (consentement, hébergement).
-- **Un seul bouton pour deux onglets :** le bouton du Pilotage acquitte l'alarme TinyML, mais il active ou coupe aussi la surveillance de l'onglet de la partie 1, qui n'a pas été modifié.
+- **Un seul bouton pour deux onglets :** chaque appui sur le bouton du Pilotage active ou coupe aussi la surveillance de l'onglet de la partie 1, qui n'a pas été modifié. C'est pour cela que l'acquittement TinyML demande un double appui : la surveillance change deux fois et revient à son état de départ.
+- **Repos et marche alternent en direct :** assis, un petit mouvement du bras suffit parfois à faire passer l'activité de `repos` à `marche` (visible dans l'historique). Le vote sur 5 résultats limite ce phénomène sans le supprimer ; il n'a pas d'effet sur l'alarme, qui ne concerne que `effort_intense`.
 - **Matériel :** des fils peuvent se détacher pendant un effort intense.
  
 ---
