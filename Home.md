@@ -664,11 +664,16 @@ Une fenêtre est « incertaine » quand la confiance du modèle est inférieure 
 
 *Validation : 79,5 % en int8 contre 87,2 % en float32.*
 
-| float32 | int8 |
-|---|---|
-| ![Model testing Rehab_Pouls float32](https://github.com/user-attachments/assets/216485c7-643e-4a3f-b7a8-418b03fe95fe) | ![Model testing Rehab_Pouls int8]
-<img width="840" height="907" alt="rsltint8pouls" src="https://github.com/user-attachments/assets/79943a12-2976-4e20-8aed-685fe0c5b79e" />
-
+<table>
+<tr>
+<th align="center">float32</th>
+<th align="center">int8</th>
+</tr>
+<tr>
+<td><img width="833" height="892" alt="float32" src="https://github.com/user-attachments/assets/80fabd18-cf30-43b3-8b9e-815ffc2b53d3" />
+<td><img width="450" alt="Model testing Rehab_Pouls int8" src="https://github.com/user-attachments/assets/79943a12-2976-4e20-8aed-685fe0c5b79e" /></td>
+</tr>
+</table>
 
 *Test sur les sujets 107 et 108 : 82,5 % en float32 contre 78,3 % en int8.*
 
