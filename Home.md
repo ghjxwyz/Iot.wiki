@@ -670,7 +670,7 @@ Une fenêtre est « incertaine » quand la confiance du modèle est inférieure 
 <th align="center">int8</th>
 </tr>
 <tr>
-<td><img width="833" height="892" alt="float32" src="https://github.com/user-attachments/assets/80fabd18-cf30-43b3-8b9e-815ffc2b53d3" />
+<td><img width="450" alt="float32" src="https://github.com/user-attachments/assets/80fabd18-cf30-43b3-8b9e-815ffc2b53d3" />
 <td><img width="450" alt="Model testing Rehab_Pouls int8" src="https://github.com/user-attachments/assets/79943a12-2976-4e20-8aed-685fe0c5b79e" /></td>
 </tr>
 </table>
