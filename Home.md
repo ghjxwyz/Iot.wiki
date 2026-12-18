@@ -384,28 +384,27 @@ Les topics `principal/capteur` et `principal/statut` gardent **exactement le for
 **Topics utilisés côté Pilotage :** `esp32/button1` (bouton, publié par le Pilotage) et `esp32/alarme_tinyml` (commande de la LED d'alarme TinyML, publiée par Node-RED). Les topics `esp32/alarme` et `esp32/output` de la partie 1 ne changent pas.
  
 ---
- 
-## 14. Origine des données
- 
+ ## 14. Origine des données
+
 ### 14.1 Dataset open source : PAMAP2
- 
+
 - **Nom :** PAMAP2 Physical Activity Monitoring.
 - **Lien :** https://doi.org/10.24432/C5NW2H (UCI Machine Learning Repository).
 - **Auteur :** Attila Reiss (2012).
 - **Licence :** Creative Commons Attribution 4.0 International (**CC BY 4.0**) : réutilisation libre, à condition de citer l'auteur.
 - **Contenu :** 9 sujets, 18 activités, 3 centrales inertielles (poignet dominant, poitrine, cheville) à 100 Hz, et un cardiofréquencemètre (ceinture) à environ 9 Hz.
 - **Pourquoi lui :** il a un accéléromètre **au poignet** (comme notre MPU6050) **et** un pouls (comme notre MAX30102), sur les mêmes activités. Le même dataset sert donc aux deux modèles.
- 
+
 **Activités retenues :**
- 
+
 | Notre classe | Activités PAMAP2 (activityID) |
 |---|---|
 | `repos` | allongé (1), assis (2), debout (3) |
 | `marche` / `effort_modere` | marche (4) |
 | `effort_intense` | course (5), corde à sauter (24) |
- 
+
 ### 14.2 Nos propres enregistrements (accéléromètre)
- 
+
 - **Capteur :** MPU6050 branché sur l'ESP32 accéléro.
 - **Programme de collecte :** `collecte_mpu6050.ino` lit l'accélération en m/s² à **62,5 Hz** et l'envoie sur le port série au format `accX,accY,accZ`.
 - **Envoi vers Edge Impulse :** outil `edge-impulse-data-forwarder` (axes `accX,accY,accZ`, appareil `noeud_principal`).
@@ -413,11 +412,11 @@ Les topics `principal/capteur` et `principal/statut` gardent **exactement le for
 - **Quantité :** 11 enregistrements par classe (33 au total) : 8 par classe pour l'entraînement et 3 par classe placés dans le jeu de test.
 - **Quand :** le 7 décembre 2026 (3 premiers essais) et le 10 décembre 2026 (tous les autres).
 - **Qui :** une seule personne du groupe. Les enregistrements de test viennent donc de la même personne que ceux d'entraînement.
- 
+
 > Au repos, notre capteur donne environ accX = 10,4, accY = 0, accZ = 0,8 m/s² : la gravité est sur l'axe X. Dans PAMAP2, au repos, elle est répartie autrement (moyennes accX = −1,6, accY = 3,5, accZ = 5,1 m/s²), car le capteur n'est pas orienté de la même façon. C'est pour cela que nous avons ajouté nos propres enregistrements à l'entraînement (voir la section 15.2).
- 
+
 ### 14.3 Préparation des données PAMAP2
- 
+
 Le script Python `convert_pamap2.py` (accéléromètre) :
 1. lit les fichiers `subject101.dat` à `subject109.dat` du dossier `Protocol` ;
 2. garde le temps, l'activité et l'**accéléromètre du poignet** (en m/s², comme notre code) ;
@@ -426,85 +425,85 @@ Le script Python `convert_pamap2.py` (accéléromètre) :
 5. découpe en morceaux de **10 s** ;
 6. garde **80 morceaux par classe** pour équilibrer les classes ;
 7. écrit des CSV `timestamp,accX,accY,accZ` nommés `<classe>.<sujet>.<n>.csv` (Edge Impulse lit la classe dans le nom du fichier).
- 
+
 **Résultat :**
- 
+
 | Classe | Morceaux de 10 s disponibles | Gardés |
 |---|---|---|
 | `repos` | 557 | 80 |
 | `marche` | 235 | 80 |
 | `effort_intense` | 141 | 80 |
- 
+
 **Pouls moyen par classe dans PAMAP2** (calculé par le script, moyenne des sujets) :
- 
+
 | Classe | Pouls moyen | Écart-type | Min | Max |
 |---|---|---|---|---|
 | `repos` | 81,3 bpm | 9,1 | 66,3 | 103,4 |
 | `marche` | 112,8 bpm | 9,7 | 97,1 | 123,0 |
 | `effort_intense` | 152,9 bpm | 17,6 | 113,5 | 174,4 |
- 
+
 Ce tableau montre que le pouls monte nettement du repos à l'effort. Il sert aussi à justifier les seuils de nos règles dans Node-RED.
- 
-Le script `convert_pamap2_pouls.py` (pouls) fait la même chose avec la colonne de fréquence cardiaque : il la ramène à **1 valeur toutes les 4 s** (le rythme de notre capteur) et met **2 sujets entiers (107 et 108) de côté pour le test**. Ce sont des personnes que le modèle n'a jamais vues.
- 
+
+Le script `convert_pamap2_pouls.py` (pouls) fait la même chose avec la colonne de fréquence cardiaque : il la ramène à **1 valeur toutes les 4 s** (le rythme de notre capteur) et met **2 sujets entiers (107 et 108) de côté pour le test**. Ce sont des sujets du dataset que le modèle n'a jamais vus.
+
 **Import dans Edge Impulse :** *Data acquisition → Upload data*, label « Infer from filename », séparation automatique 80/20 (accéléromètre) ou catégories Training/Testing choisies à la main (pouls).
- 
+
 **Données finales dans Edge Impulse :**
- 
+
 | Projet | Entraînement | Test |
 |---|---|---|
 | Rehab_Cardio (accéléromètre) | 176 enregistrements de 10 s : 152 PAMAP2 + 24 ESP32 | 50 enregistrements : 41 PAMAP2 + 9 ESP32 |
 | Rehab_Pouls | 73 échantillons : 44 `repos`, 20 `effort_modere`, 9 `effort_intense` | 15 échantillons (sujets 107 et 108) : 10 `repos`, 4 `effort_modere`, 1 `effort_intense` |
- 
+
 ![Data acquisition Rehab_Cardio](https://github.com/user-attachments/assets/e4ebeaa0-2138-4a77-ab76-e098996ebab8)
- 
+
 *Data acquisition (Rehab_Cardio) : 45 min de données au total.*
- 
+
 ---
- 
+
 ## 15. Modèle « activité » (accéléromètre)
- 
+
 Projet Edge Impulse : **Rehab_Cardio**. Cible d'estimation : **Espressif ESP-EYE (ESP32 240 MHz)**, moteur **EON Compiler**.
- 
+
 ### 15.1 La chaîne (impulse)
- 
+
 | Bloc | Réglage |
 |---|---|
 | Time series data | Fenêtre **2000 ms**, pas **200 ms**, **62,5 Hz**, zero-pad coché, axes `accX, accY, accZ` |
 | Traitement | **Spectral Analysis** (modèle A) ou **Raw data** (modèle B) |
 | Apprentissage | **Classification** (3 classes) + **Anomaly Detection (GMM)** |
- 
+
 Une fenêtre de 2 s contient 125 mesures × 3 axes = **375 valeurs**.
- 
+
 ![Impulse Rehab_Cardio](https://github.com/user-attachments/assets/9dd9328c-5fe2-4f3b-bf90-7de0416304ad)
- 
+
 *Impulse Rehab_Cardio : fenêtre 2 s, pas 200 ms, 62,5 Hz, puis Spectral Analysis, Classification et Anomaly Detection (GMM).*
- 
+
 ### 15.2 Traitement du signal (Spectral Analysis)
- 
+
 - Scale axes 1, analyse **FFT**, longueur de FFT **16**, log du spectre et chevauchement des fenêtres FFT activés.
 - **Pas de filtre** (réglage « none »), comme au TP2. Un filtre passe-haut à 1 Hz avait été envisagé pour enlever la gravité, mais le réglage enregistré dans le projet est « none ». La gravité reste donc dans les caractéristiques : c'est l'ajout de nos propres enregistrements ESP32 à l'entraînement qui permet au modèle de bien marcher avec notre capteur.
 - Le bloc transforme les 375 valeurs en **39 caractéristiques** (énergie par bande de fréquence, pics, etc.).
- 
+
 **Feature explorer** (6 510 fenêtres d'entraînement avec PAMAP2 seul, 7 391 après l'ajout de nos enregistrements) :
 - `effort_intense` forme un groupe **bien séparé** des deux autres. C'est la classe critique, donc c'est rassurant.
 - `repos` et `marche` **se chevauchent** en partie : au poignet, un bras qui bouge peu pendant la marche ressemble à un bras qui bouge un peu au repos.
 - Un petit groupe de fenêtres `repos` est isolé : probablement un sujet dont le capteur avait une autre orientation.
- 
+
 ![Feature explorer Rehab_Cardio](https://github.com/user-attachments/assets/72dd0bb7-c12b-4036-864b-a198f68bcea9)
- 
+
 *Feature explorer : `effort_intense` (bleu) est bien séparé, `repos` (vert) et `marche` (orange) se chevauchent en partie.*
- 
+
 ### 15.3 Les deux modèles comparés
- 
+
 | | **Modèle A : réseau dense** | **Modèle B : CNN 1D** |
 |---|---|---|
 | Entrée | 39 caractéristiques spectrales | 375 valeurs brutes |
 | Architecture | Dense 20 → Dense 10 → sortie | Couches de convolution 1D + pooling + Dropout, puis Flatten → sortie |
 | Entraînement | 300 cycles, taux d'apprentissage 0,0005, validation 20 % | Taux d'apprentissage 0,0005, validation 20 % |
- 
+
 **Résultats en validation (int8), avec PAMAP2 seul :**
- 
+
 | | Modèle A (dense) | Modèle B (CNN 1D) |
 |---|---|---|
 | Précision | **97,4 %** | 96,0 % |
@@ -516,11 +515,11 @@ Une fenêtre de 2 s contient 125 mesures × 3 axes = **375 valeurs**.
 | Temps d'inférence estimé | ~1 ms | non relevé (*) |
 | RAM | 1,3 Ko | non relevé (*) |
 | Flash | 14,6 Ko | non relevé (*) |
- 
+
 (*) Les performances du CNN n'ont pas été relevées avant que son bloc soit retiré de l'impulse, et aucune version du projet n'avait été sauvegardée.
- 
+
 **Modèle final : int8 contre float32.** Il s'agit du réseau dense ré-entraîné le 11/12/2026 avec nos enregistrements ESP32. Validation sur 1 479 fenêtres. Performances estimées par Edge Impulse pour la cible ESP-EYE (ESP32 240 MHz), moteur EON, classifieur seul (sans le traitement du signal).
- 
+
 | | float32 | **int8 (déployé)** |
 |---|---|---|
 | Précision (validation) | 98,4 % | 98,6 % |
@@ -531,37 +530,37 @@ Une fenêtre de 2 s contient 125 mesures × 3 axes = **375 valeurs**.
 | RAM | 1,4 Ko | 1,3 Ko |
 | Flash | 14,4 Ko | 14,6 Ko |
 | Taille du modèle | 6,0 Ko | 3,4 Ko |
- 
+
 Ici, la quantification int8 ne coûte rien en précision : elle rend l'inférence 3 fois plus rapide et divise la taille du modèle presque par deux. La Flash totale ne baisse pas, car le code de quantification s'ajoute. C'est la version int8 qui est déployée.
- 
+
 **Analyse :**
 - Le dense est un peu plus précis, et il reçoit 10 fois moins de valeurs en entrée (39 contre 375).
 - Le CNN ne donne **aucune fausse alarme** en validation, mais confond plus souvent `repos` et `marche`, ce qui est sans gravité ici (pas d'alarme).
 - Le CNN reçoit le signal brut : il doit apprendre seul ce que le bloc Spectral Analysis calcule pour le dense.
 - ⚠️ La validation tire des fenêtres au hasard parmi des fenêtres qui se chevauchent (pas de 200 ms) : ces chiffres sont **optimistes**. Le jeu de test, plus bas, est plus honnête.
- 
+
 ![Classifieur Rehab_Cardio int8](https://github.com/user-attachments/assets/1d279ef8-b276-4bfb-8213-8e683c92535b)
- 
+
 ![Performances sur ESP32](https://github.com/user-attachments/assets/b6475d80-7ab0-49ba-9984-f079662fab7a)
- 
+
 *Modèle final (dense, int8) : 98,6 % en validation, 1 ms, RAM 1,3 Ko, Flash 14,6 Ko. Le CNN n'a pas pu être capturé : son bloc avait déjà été retiré de l'impulse.*
- 
+
 ### 15.4 Test sur des données jamais vues
- 
+
 **Avant l'ajout de nos enregistrements (test PAMAP2) :**
- 
+
 | Classe | Bien reconnu | Erreur principale |
 |---|---|---|
 | `effort_intense` | 78,7 % | **21,3 % pris pour `repos`** |
 | `marche` | 86 à 88 % | |
 | `repos` | 94 à 96 % | |
- 
+
 Une alarme manquée sur cinq : c'est bien pire que la validation. Hypothèses : `effort_intense` regroupe deux mouvements assez différents (course et corde à sauter), et les sujets ne courent pas tous au même rythme.
- 
+
 **Après ré-entraînement avec nos enregistrements ESP32 (10/12/2026) :** le CNN atteint 95,6 % en validation (`effort_intense` 99,2 %, `marche` 95,6 %, `repos` 92,2 %). Au test, les deux modèles ont un F1 pondéré très proche (0,93 pour le dense, 0,92 pour le CNN).
- 
-**Test du modèle final déployé** (dense, ré-entraîné le 11/12/2026). Résultats fenêtre par fenêtre, en float32, sans tenir compte du détecteur d'anomalie :
- 
+
+**Test du modèle final** (dense, ré-entraîné le 11/12/2026). Résultats fenêtre par fenêtre, en float32, sans tenir compte du détecteur d'anomalie :
+
 | Données de test | Classe | Bien reconnu | Erreur principale |
 |---|---|---|---|
 | **Nos 9 enregistrements ESP32** (378 fenêtres) | `effort_intense` | **100 %** (126 sur 126) | aucune |
@@ -570,29 +569,34 @@ Une alarme manquée sur cinq : c'est bien pire que la validation. Hypothèses : 
 | **PAMAP2** (41 enregistrements, 1 722 fenêtres) | `effort_intense` | 90,8 % | 8,3 % pris pour `repos` |
 | | `marche` | 93,0 % | 6,4 % pris pour `repos` |
 | | `repos` | 91,2 % | 4,1 % pris pour `marche`, 3,1 % pour `effort_intense` |
- 
+
 Au total, 93,0 % des 2 100 fenêtres de test sont bien classées. Une fenêtre est « incertaine » quand la confiance est inférieure à 0,6.
- 
+
+**Test refait sur la version déployée (int8).** Le tableau ci-dessus a été calculé en float32. Nous avons refait le test avec la version int8, celle qui tourne sur la carte : F1 pondéré **0,93**, précision pondérée 0,93, rappel pondéré 0,93 et AUC 0,97, soit les mêmes scores pondérés qu'en float32. L'accuracy brute affichée (14,71 %) est faible pour la même raison qu'en float32 : le détecteur d'anomalie rejette la majorité des fenêtres et Edge Impulse les compte comme des erreurs (voir 15.5).
+
 - **Nos enregistrements ESP32 sont presque tous bien reconnus : c'est la preuve que le modèle marche avec notre vrai capteur.** Ils viennent toutefois de la même personne que les données d'entraînement.
 - Sur PAMAP2, les alarmes manquées (`effort_intense` pris pour `repos`) passent de 21,3 % à 8,3 % par rapport au premier modèle.
 - La précision globale affichée par Edge Impulse (14,7 %) ne reflète pas le classifieur : le détecteur d'anomalie classe 84 % des fenêtres en « anomalie », et Edge Impulse les compte comme des erreurs (voir 15.5).
- 
-![Model testing Rehab_Cardio](https://github.com/user-attachments/assets/10421229-c8bc-4cae-880d-7cdf87fe1882)
- 
-*Matrice de test brute d'Edge Impulse. La colonne ANOMALY contient les fenêtres rejetées par le GMM (84 %), d'où la faible précision affichée (voir 15.5). Les résultats sans le détecteur sont dans le tableau ci-dessus.*
- 
+
+| float32 | int8 (déployé) |
+|---|---|
+| ![Model testing Rehab_Cardio float32](https://github.com/user-attachments/assets/10421229-c8bc-4cae-880d-7cdf87fe1882) | ![Model testing Rehab_Cardio int8]
+<img width="818" height="897" alt="int8axce" src="https://github.com/user-attachments/assets/72e9ab64-e5c8-41ac-8295-ba886efb51b4" />
+ |
+
+*Matrice de test brute d'Edge Impulse, en float32 puis en int8. La colonne ANOMALY contient les fenêtres rejetées par le GMM (84 % en float32), d'où la faible précision affichée (voir 15.5). Les résultats sans le détecteur sont dans le tableau ci-dessus.*
+
 ### 15.5 Détection d'anomalie (GMM)
- 
+
 - Edge Impulse propose aujourd'hui un **GMM** (Gaussian Mixture Model), équivalent moderne du K-Means du TP2. Il répond à la question « ce mouvement ressemble-t-il à ce que je connais ? ».
 - **Observation :** avec ses réglages par défaut, il est **trop strict**. Au test, 84 % des fenêtres (1 756 sur 2 100) sont marquées comme anomalies, même celles qui sont bien classées, et sur la carte le score vaut environ 9 au repos.
 - **Décision :** le score est calculé et affiché, mais **il ne déclenche pas d'alarme**. Il faudrait régler son seuil sur nos propres gestes.
- 
+
 ### 15.6 Modèle retenu
- 
+
 **Le modèle A (dense) est déployé**, en int8 : résultats de test équivalents au CNN, avec 10 fois moins de valeurs en entrée. Le CNN a été comparé puis retiré de l'impulse exportée (voir la [section 19](#19-difficultés-rencontrées-et-solutions)).
- 
+
 ---
- 
 ## 16. Modèle « pouls » (MAX30102)
 
 Projet Edge Impulse : **Rehab_Pouls**.
